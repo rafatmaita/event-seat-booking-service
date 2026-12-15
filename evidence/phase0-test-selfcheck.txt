@@ -1,0 +1,20 @@
+# Phase 0 self-check of the test suite, 2026-12-15
+#
+# NOT evidence for T1-T5. The real application does not exist yet. The tests were run against a throwaway
+# stand-in: one Node HTTP server posing as two instances, real PostgreSQL 18.7, an in-memory rate limiter, two real
+# worker processes polling the database, and a fake `docker` command that SIGKILLs and restarts those processes.
+# No RabbitMQ, Redis, NestJS, Nginx or Docker. Purpose: show that the tests can pass, and that they fail when the
+# behaviour is wrong.
+
+No services running        global setup stops with: Services are not ready ... Run "docker compose up -d --wait" first.
+Unit tests, no code yet    2 files failed (modules do not exist yet, as intended)
+Unit tests, throwaway code 11 passed
+Integration, 3 clean runs  51 passed, 1 failed in each run
+                           The failure is the duplicate-message test: it needs RabbitMQ (ECONNREFUSED 127.0.0.1:55672).
+
+Deliberately broken variant                     Tests that failed (besides the RabbitMQ one)
+now() instead of clock_timestamp()              T2 "sent before the deadline but unblocked after it"
+                                                (the 50 random races did NOT catch this)
+Idempotency-Key ignored                         5 tests in T5
+No handoff gate                                 "a stranger cannot take a released seat", T3 SIGKILL
+Rate limit counted per instance                 both T4 tests, T5 decision D3
