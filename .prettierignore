@@ -13,6 +13,6 @@ coverage/
 evidence/
 .superpowers/
 pnpm-lock.yaml
-packages/database/generated/
+packages/database/src/generated/
 playwright-report/
 test-results/

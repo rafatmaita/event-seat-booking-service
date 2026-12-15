@@ -2,7 +2,9 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '.next/**', 'packages/database/generated/**', '.superpowers/**'] },
+  {
+    ignores: ['**/dist/**', '**/node_modules/**', '.next/**', 'packages/database/src/generated/**', '.superpowers/**'],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { files: ['tests/**'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },

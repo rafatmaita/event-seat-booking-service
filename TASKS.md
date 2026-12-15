@@ -240,7 +240,7 @@ Start order, health checks, networks, volumes, Nginx rules and shutdown follow [
 
 ### C01: Migration, seed and migrate job
 
-**Priority** P0 · **Depends on** B02 · **Covers** R1, R2, R4, R5, R7 (constraints) · **Status:** planned
+**Priority** P0 · **Depends on** B02 · **Covers** R1, R2, R4, R5, R7 (constraints) · **Status:** tested
 
 **Files**
 - Create: `packages/database/prisma.config.ts`, `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/0001_initial/migration.sql`, `packages/database/prisma/migrations/migration_lock.toml`, `packages/database/src/{index,client,seed}.ts`
@@ -257,16 +257,16 @@ export function getEvent(db: Database, eventId: string): Promise<EventResponse |
 export function getSeatMap(db: Database, eventId: string, viewerId: string): Promise<SeatDto[] | null>;
 ```
 
-- [ ] Write `tests/core/seed.test.ts`:
+- [x] Write `tests/core/seed.test.ts`:
   - `repeating the seed changes nothing`: on `summer-concert-2027`, read all seat rows, call `seedSummerConcert` twice, read again; 500 rows, deeply equal.
   - `refuses a database that is not UTF-8`: create a temporary `SQL_ASCII` database from `template0`, run `migration.sql` in it, expect the error `database encoding must be UTF8`, and drop the database.
-- [ ] Run `npm run test:core -- seed`. Expected: fails, the modules do not exist.
-- [ ] Copy `docs/schema.sql` into the migration unchanged. Write `schema.prisma` to match it by hand; never run `migrate dev` or `db push`. Do not declare time defaults in Prisma.
-- [ ] Set the three timeouts from SPEC §4.1 as **connection options** in `createDatabase`. Not on the role, database or server: the tests use the same role, and T3 sits idle in a transaction for longer than 5 s. Attach an error handler to the pool so that a dropped idle connection cannot end the process.
-- [ ] Write the seed with `ON CONFLICT DO NOTHING`; PostgreSQL computes the start time. Add the job, the two read endpoints, and 404 `EVENT_NOT_FOUND`. Each seat status is computed in one SQL query, following SPEC §4.5.
-- [ ] Run `UP; echo $?`. Expected: `0`, even though `migrate` has exited. If Compose reports a failure because the one-shot job has finished, follow INFRASTRUCTURE §1 "To verify" and tell the owner, since the test setup's message names this command.
-- [ ] Run `npm run test:core -- seed` and `npm run test:integration -- holds-api -t "seeded event"`. Expected: pass.
-- [ ] Commit: `feat: add the initial migration, repeatable seed and event reads`
+- [x] Run `npm run test:core -- seed`. Expected: fails, the modules do not exist.
+- [x] Copy `docs/schema.sql` into the migration unchanged. Write `schema.prisma` to match it by hand; never run `migrate dev` or `db push`. Do not declare time defaults in Prisma.
+- [x] Set the three timeouts from SPEC §4.1 as **connection options** in `createDatabase`. Not on the role, database or server: the tests use the same role, and T3 sits idle in a transaction for longer than 5 s. Attach an error handler to the pool so that a dropped idle connection cannot end the process.
+- [x] Write the seed with `ON CONFLICT DO NOTHING`; PostgreSQL computes the start time. Add the job, the two read endpoints, and 404 `EVENT_NOT_FOUND`. Each seat status is computed in one SQL query, following SPEC §4.5.
+- [x] Run `UP; echo $?`. Expected: `0`, even though `migrate` has exited. If Compose reports a failure because the one-shot job has finished, follow INFRASTRUCTURE §1 "To verify" and tell the owner, since the test setup's message names this command.
+- [x] Run `npm run test:core -- seed` and `npm run test:integration -- holds-api -t "seeded event"`. Expected: pass.
+- [x] Commit: `feat: add the initial migration, repeatable seed and event reads`
 
 ---
 

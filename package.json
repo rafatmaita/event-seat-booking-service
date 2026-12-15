@@ -8,8 +8,8 @@
   },
   "packageManager": "pnpm@12.29.0",
   "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc -b && tsc -p tests/tsconfig.json",
+    "build": "npm run generate && tsc -b",
+    "typecheck": "npm run generate && tsc -b && tsc -p tests/tsconfig.json",
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
@@ -19,7 +19,8 @@
     "test:resilience": "vitest run --config vitest.resilience.config.ts --passWithNoTests",
     "test:e2e": "playwright test",
     "test": "npm run build && vitest run --project unit --project core --project integration --passWithNoTests",
-    "load": "node tests/load/run.ts"
+    "load": "node tests/load/run.ts",
+    "generate": "cd packages/database && CHECKPOINT_DISABLE=1 ./node_modules/.bin/prisma generate"
   },
   "devDependencies": {
     "@booking/api": "workspace:*",

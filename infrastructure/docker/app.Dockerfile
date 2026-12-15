@@ -30,4 +30,7 @@ ENV NODE_ENV=production
 COPY --from=production-modules /app /app
 COPY --from=build /dist.tar /tmp/dist.tar
 RUN tar -xf /tmp/dist.tar -C /app && rm /tmp/dist.tar
+# The migrate job runs the Prisma CLI against these files.
+COPY packages/database/prisma.config.ts packages/database/
+COPY packages/database/prisma packages/database/prisma
 USER node
