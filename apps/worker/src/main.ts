@@ -7,7 +7,7 @@ const log = pino(loggerOptions(config.logLevel, config.instanceId));
 
 // The relay and the consumers arrive in E01 and E02; until then the process only proves it is alive.
 const heartbeat = startHeartbeat(HEARTBEAT_FILE);
-const timer = setInterval(heartbeat.beat, BEAT_EVERY_MS);
+const timer = setInterval(() => heartbeat.beat(), BEAT_EVERY_MS);
 
 function stop(signal: string): void {
   log.info({ signal }, 'worker stopping');

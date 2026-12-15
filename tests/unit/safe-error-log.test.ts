@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeUnexpectedError } from '../../apps/api/src/http/safe-error-log.js';
+import { describePoolError } from '../../packages/database/src/pool-error.js';
 
 describe('describeUnexpectedError: what an unexpected error may write to the log', () => {
   it('keeps user names and keys from a multi-line message out of the text', () => {
@@ -24,5 +25,21 @@ describe('describeUnexpectedError: what an unexpected error may write to the log
   });
   it('does not fail for things that are not errors', () => {
     expect(describeUnexpectedError('alice')).toBe('non-error thrown');
+  });
+});
+
+describe('describePoolError: what the database pool may write to the log', () => {
+  it('names the class and the code and leaves the message out', () => {
+    const error = Object.assign(new Error('password authentication failed for user "alice" at db.internal'), {
+      code: '28P01',
+    });
+    const text = describePoolError(error);
+    expect(text).toContain('Error');
+    expect(text).toContain('28P01');
+    expect(text).not.toContain('alice');
+    expect(text).not.toContain('db.internal');
+  });
+  it('copes with a value that is not an error', () => {
+    expect(describePoolError('alice')).not.toContain('alice');
   });
 });

@@ -1,6 +1,6 @@
 # Infrastructure
 
-Design only: no `compose.yaml` or Dockerfile exists. Images, ports and the host prerequisites are fixed in [SPEC section 9](../SPEC.md#9-setup-and-topology) and are not repeated. Everything marked *proposed* is chosen here and is open to change. Items under "To verify" must be checked when the files are written.
+`compose.yaml` and `infrastructure/docker/app.Dockerfile` exist (task C01); this document is the design they follow. Images, ports and the host prerequisites are fixed in [SPEC section 9](../SPEC.md#9-setup-and-topology) and are not repeated. Everything marked *proposed* is chosen here and is open to change. Items under "To verify" must be checked when the files are written.
 
 ## 1. Services, start order and health checks
 
@@ -47,6 +47,8 @@ Every variable has a default, so no `.env` is needed ([SPEC section 9](../SPEC.m
 | `AMQP_URL` | built from the two above, host `rabbitmq`, heartbeat 15 s (proposed) | worker |
 | `INSTANCE_ID` | `api-1`, `api-2`, `worker-1`, `worker-2` | API (header `X-Instance-Id`), worker logs |
 | `DB_POOL_MAX` | 10 for API, 8 for workers | apps |
+| `PORT` | 4000 | API only; the port inside the container |
+| `WORKER_PREFETCH` | 3 | worker only; deliveries in flight per queue ([SPEC section 5](../SPEC.md#5-background-work-r10)) |
 | `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`, `RABBITMQ_HOST_PORT` | 15432, 16379, 15673 | compose, to move the host ports |
 | `API_REWRITE_TARGET` | `http://gateway:8080` | web, **build argument only** ([SPEC section 8](../SPEC.md#8-web-page)) |
 | `LOG_LEVEL` | `info` | apps |
