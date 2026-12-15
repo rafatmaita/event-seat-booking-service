@@ -37,6 +37,12 @@ export interface Tx {
     work: { cause: string; section: Section; correlationId: string | null },
   ): Promise<void>;
   completeWork(locked: LockedEvent, workKey: string): Promise<void>;
+  /** Locks the outbox row of a delivered message, after the event lock. `missing`: no such row in this event. */
+  lockWork(locked: LockedEvent, messageId: string): Promise<'pending' | 'completed' | 'missing'>;
+  /** Does nothing when the row is already completed, as after `releaseHold`. */
+  completeWorkById(locked: LockedEvent, messageId: string): Promise<void>;
+  /** An early expiry message: due again at the hold's `expires_at`, to be published again by the relay. */
+  rescheduleExpiry(locked: LockedEvent, holdId: string): Promise<void>;
 
   /** The user's active hold in this event. `overdue` means it ended at or before `locked.now`. */
   findActiveHold(locked: LockedEvent, userId: string): Promise<{ holdId: string; overdue: boolean } | null>;

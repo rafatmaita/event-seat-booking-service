@@ -98,6 +98,38 @@ export function createTx(client: Client): Tx {
       );
     },
 
+    async lockWork(locked, messageId) {
+      const [row] = await client.$queryRawUnsafe<{ completed: boolean }[]>(
+        'SELECT completed_at IS NOT NULL AS completed FROM outbox WHERE id = $1::uuid AND event_id = $2::text FOR UPDATE',
+        messageId,
+        locked.eventId,
+      );
+      if (!row) return 'missing';
+      return row.completed ? 'completed' : 'pending';
+    },
+
+    async completeWorkById(locked, messageId) {
+      await client.$executeRawUnsafe(
+        `UPDATE outbox SET completed_at = $1::timestamptz
+          WHERE id = $2::uuid AND event_id = $3::text AND completed_at IS NULL`,
+        locked.now,
+        messageId,
+        locked.eventId,
+      );
+    },
+
+    async rescheduleExpiry(locked, holdId) {
+      await client.$executeRawUnsafe(
+        `UPDATE outbox o SET available_at = h.expires_at, published_at = NULL, claimed_until = NULL
+           FROM holds h
+          WHERE o.work_key = $1::text AND o.event_id = $2::text AND o.completed_at IS NULL
+            AND h.id = $3::uuid AND h.event_id = $2::text`,
+        `hold.expire:${holdId}`,
+        locked.eventId,
+        holdId,
+      );
+    },
+
     async findActiveHold(locked, userId) {
       const [row] = await client.$queryRawUnsafe<{ hold_id: string; overdue: boolean }[]>(
         `SELECT id::text AS hold_id, expires_at <= $3::timestamptz AS overdue
