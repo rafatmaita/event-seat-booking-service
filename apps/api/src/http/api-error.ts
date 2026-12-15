@@ -18,14 +18,19 @@ export class ApiError extends Error {
   }
 }
 
-/** The one error shape of SPEC section 6. */
-export function sendError(res: Response, error: ApiError): void {
-  const { unavailable, retryAfterSeconds } = error.extra;
-  const body: ErrorResponse = { error: { code: error.code, message: error.message } };
+/** The one error shape of SPEC section 6. The unavailable seats are in both places the contract could mean. */
+export function errorBody(code: ErrorCode, message: string, unavailable?: string[]): ErrorResponse {
+  const body: ErrorResponse = { error: { code, message } };
   if (unavailable) {
     body.error.unavailable = unavailable;
     body.unavailable = unavailable;
   }
+  return body;
+}
+
+export function sendError(res: Response, error: ApiError): void {
+  const { unavailable, retryAfterSeconds } = error.extra;
+  const body = errorBody(error.code, error.message, unavailable);
   if (retryAfterSeconds !== undefined) res.set('Retry-After', String(retryAfterSeconds));
   res.status(error.status).json(body);
 }

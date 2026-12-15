@@ -7,10 +7,12 @@ import { config } from './config.js';
 import { responseHeaders } from './http/request-context.js';
 import { requireUserId } from './http/user-id.middleware.js';
 
-const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true, bodyParser: false });
 app.useLogger(app.get(Logger));
 // Registered before the body parser, so a request without a user is refused before its body is read.
 app.use(responseHeaders, requireUserId);
+// strict: false lets a body of `null` or `3` reach validation, which answers 400 in the standard shape.
+app.useBodyParser('json', { strict: false });
 app.disable('x-powered-by');
 app.enableShutdownHooks();
 await app.listen(config.port, '0.0.0.0');
