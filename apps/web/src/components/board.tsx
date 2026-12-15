@@ -13,6 +13,8 @@ import { Legend, SeatMap } from './seat-map';
 /** Failures in a row before the page says it is offline: one lost request is not an outage. */
 const OFFLINE_AFTER_FAILURES = 2;
 const POLL_INTERVAL_MS = 1000;
+/** A round that has not answered by now counts as a failure: a stalled request must not freeze live updates. */
+const POLL_TIMEOUT_MS = 4000;
 
 /**
  * Everything on screen that belongs to one user. The page gives it `key={name}`, so a new name starts from nothing and
@@ -31,14 +33,15 @@ export function Board({ name }: { name: string }) {
 
   useEffect(() => {
     let failures = 0;
-    const poller = createPoller(async (signal) => {
+    const poller = createPoller(async (pollerSignal) => {
+      const signal = AbortSignal.any([pollerSignal, AbortSignal.timeout(POLL_TIMEOUT_MS)]);
       try {
         const [seatsResult, meResult, eventResult] = await Promise.all([
           api.seats(signal),
           api.me(signal),
           eventLoaded.current ? null : api.event(signal),
         ]);
-        if (signal.aborted) return; // a newer user or a hidden tab: this answer is stale
+        if (pollerSignal.aborted) return; // a newer user or a hidden tab: this answer is stale
         if (eventResult?.ok) {
           eventLoaded.current = true;
           setEvent(eventResult.value);

@@ -268,9 +268,11 @@ button.link {
 
 .sections {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  /* A column is never narrower than one row (number, 10 seats, 10 gaps), so seats never overlap or spill out of
+     their column. A narrow map scrolls instead; content starts at the scrollable edge, so nothing is clipped. */
+  grid-template-columns: repeat(auto-fit, minmax(calc(1.4rem + 10 * var(--seat) + 40px), 1fr));
   gap: 1.5rem 2rem;
-  justify-items: center;
+  justify-items: safe center;
 }
 
 .section h3 {

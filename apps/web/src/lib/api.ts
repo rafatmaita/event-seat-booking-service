@@ -28,6 +28,8 @@ interface CallOptions {
 
 const isErrorCode = (value: unknown): value is ErrorCode => ERROR_CODES.some((code) => code === value);
 
+const isTimeout = (reason: unknown): boolean => reason instanceof DOMException && reason.name === 'TimeoutError';
+
 async function failure(response: Response): Promise<ApiResult<never>> {
   let code: ErrorCode = response.status >= 500 ? 'SERVICE_UNAVAILABLE' : 'INTERNAL_ERROR';
   let unavailable: string[] | undefined;
@@ -67,7 +69,9 @@ export function createApi(userName: string) {
       if (response.status === 204) return { ok: true, value: undefined as T };
       return { ok: true, value: (await response.json()) as T };
     } catch (error) {
-      if (options.signal?.aborted) throw error; // the caller gave up; it must not treat this as an outage
+      // The caller gave up (stop(), a new user): it must not treat this as an outage. A deadline that ran out
+      // (AbortSignal.timeout) is the opposite: the server did not answer in time, which is a network failure.
+      if (options.signal?.aborted && !isTimeout(options.signal.reason)) throw error;
       return { ok: false, code: 'NETWORK' };
     }
   }
