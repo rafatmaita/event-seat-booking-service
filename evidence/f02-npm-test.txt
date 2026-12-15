@@ -1,0 +1,11 @@
+F02: `npm test` (build, then unit, core and integration projects) on the final code, against the Compose stack
+started with `docker compose up -d --build --wait`.
+
+ Test Files  38 passed (38)
+      Tests  216 passed (216)
+   Duration  60.32s
+
+T3 (`npm run test:integration -- t3-worker-crash`), run three times in a row:
+ run 1: Test Files 1 passed (1), Tests 2 passed (2), Duration 4.34s
+ run 2: Test Files 1 passed (1), Tests 2 passed (2), Duration 4.31s
+ run 3: Test Files 1 passed (1), Tests 2 passed (2), Duration 4.23s

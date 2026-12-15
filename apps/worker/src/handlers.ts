@@ -1,4 +1,4 @@
-import { expireHold } from '@booking/booking-core';
+import { allocateSection, expireHold } from '@booking/booking-core';
 import type { LockedEvent, Tx } from '@booking/booking-core';
 import type { WorkEnvelope, WorkType } from '@booking/contracts';
 
@@ -10,6 +10,9 @@ export const handlers: WorkHandlers = {
     if (!('holdId' in work.payload)) throw new Error('hold.expire without a hold id');
     return expireHold(tx, locked, { holdId: work.payload.holdId, correlationId: work.correlationId });
   },
-  // F02 replaces this. Until then it fails on purpose, so allocation work is retried and never lost.
-  'waitlist.allocate': () => Promise.reject(new Error('waitlist.allocate is not implemented yet')),
+  'waitlist.allocate': async (tx, locked, work) => {
+    if (!('section' in work.payload)) throw new Error('waitlist.allocate without a section');
+    await allocateSection(tx, locked, { section: work.payload.section, correlationId: work.correlationId });
+    return 'done';
+  },
 };

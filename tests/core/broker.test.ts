@@ -80,6 +80,21 @@ describe('connectBroker', () => {
     }
   });
 
+  it('logs the reply code and name, and no credentials, when the broker refuses the login', async () => {
+    const url = new URL(env.amqpUrl);
+    url.password = 'wrong-password-for-test';
+    const before = lines.length;
+    const attempt = connectBroker({ url: url.toString(), log, connectTimeoutMs: 2000 });
+    attempt.catch(() => {}); // it never resolves; it is left retrying in the background
+    await until(() => lines.slice(before).some((line) => line.message === 'broker connection attempt failed'), 'a log');
+    const text = JSON.stringify(lines.slice(before));
+    expect(text).toContain('"code":403');
+    expect(text).toContain('ACCESS-REFUSED');
+    expect(text).not.toContain('wrong-password-for-test');
+    expect(text).not.toContain(url.username);
+    expect(text).not.toContain(url.host);
+  });
+
   it('reports a returned publish and publishes again after the queue binding was deleted', async () => {
     const broker = await connectBroker({ url: env.amqpUrl, log });
     const admin = await connect(env.amqpUrl);

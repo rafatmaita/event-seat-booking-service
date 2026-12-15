@@ -47,7 +47,7 @@ export interface RelayOptions {
   publisher: Publisher;
   /** False while the broker connection is down: nothing is claimed, so an outage does not use up leases. */
   brokerReady: () => boolean;
-  /** Called on every round, ready or not, so the worker stays alive while it waits for the broker. */
+  /** Called on every round, ready or not, so the worker stays alive while it waits for the broker. A throw goes to `onError`. */
   beat: () => void;
   onError: (error: unknown) => void;
   intervalMs?: number;
@@ -64,7 +64,11 @@ export function startRelay(options: RelayOptions): Loop {
   const stopping = new AbortController();
   const running = (async () => {
     while (!stopping.signal.aborted) {
-      beat();
+      try {
+        beat();
+      } catch (error) {
+        onError(error); // a file that cannot be written turns the worker unhealthy, but must not stop publishing
+      }
       if (brokerReady()) {
         try {
           await relayOnce(outbox, publisher, onError);

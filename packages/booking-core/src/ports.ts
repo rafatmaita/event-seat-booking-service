@@ -1,4 +1,5 @@
 import type { Section } from '@booking/contracts';
+import type { SeatPosition, WaitingEntry } from './allocation.js';
 import type { IdempotentRequest, Lookup } from './idempotency.js';
 import type { StoredResponse } from './result.js';
 
@@ -85,6 +86,17 @@ export interface Tx {
   findEntry(entryId: string): Promise<{ eventId: string; userId: string } | null>;
   /** No effect on an entry that is not waiting. */
   cancelWaitingEntry(locked: LockedEvent, entryId: string): Promise<void>;
+
+  /** Active holds that ended at or before `locked.now` and belong to a user waiting in this section. */
+  findOverdueHoldsOfWaiting(locked: LockedEvent, section: Section): Promise<{ holdId: string; userId: string }[]>;
+  /** Waiting entries of the section by `seq`, without users who have an active hold. */
+  readEligibleEntries(locked: LockedEvent, section: Section): Promise<(WaitingEntry & { userId: string })[]>;
+  /** The section's `free` and `handoff` seats. Takes no row lock. */
+  readAvailableSeats(locked: LockedEvent, section: Section): Promise<SeatPosition[]>;
+  /** The entry has an offer now. It must be `waiting`. */
+  markOffered(locked: LockedEvent, entryId: string): Promise<void>;
+  /** Every `handoff` seat of the section that no offer took goes back on sale. */
+  freeLeftoverSeats(locked: LockedEvent, section: Section): Promise<void>;
 }
 
 /**

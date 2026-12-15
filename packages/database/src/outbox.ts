@@ -12,10 +12,10 @@ const LEASE = "interval '30 seconds'";
  * The lease comes back as text and goes into the next statement as text cast to timestamptz. Through a JavaScript
  * Date it would lose its microseconds, never match, and every message would be sent again after 30 s.
  */
-export function createOutbox(db: Database): OutboxPort {
+export function createOutbox(db: Database, log?: { error(fields: object, message: string): void }): OutboxPort {
   return {
     async claimDue(limit) {
-      const claimed = await db.$queryRawUnsafe<{ envelope: string; claim: string }[]>(
+      const claimed = await db.$queryRawUnsafe<{ id: string; envelope: string; claim: string }[]>(
         `WITH due AS (
            SELECT id FROM outbox
             WHERE published_at IS NULL AND completed_at IS NULL AND available_at <= clock_timestamp()
@@ -25,7 +25,7 @@ export function createOutbox(db: Database): OutboxPort {
               FOR UPDATE SKIP LOCKED)
          UPDATE outbox o SET claimed_until = clock_timestamp() + ${LEASE}
            FROM due WHERE o.id = due.id
-         RETURNING o.claimed_until::text AS claim,
+         RETURNING o.id::text AS id, o.claimed_until::text AS claim,
                    jsonb_build_object(
                      'messageId', o.id::text, 'type', o.type, 'schemaVersion', o.schema_version,
                      'correlationId', o.correlation_id, 'eventId', o.event_id, 'payload', o.payload,
@@ -33,8 +33,9 @@ export function createOutbox(db: Database): OutboxPort {
         limit,
       );
       // A row that does not parse (nothing writes one) keeps its lease and is looked at again after it ends.
-      return claimed.flatMap(({ envelope, claim }): ClaimedWork[] => {
+      return claimed.flatMap(({ id, envelope, claim }): ClaimedWork[] => {
         const parsed = parseWorkEnvelope(envelope);
+        if (!parsed) log?.error({ messageId: id }, 'an outbox row does not hold a valid envelope, it is not published');
         return parsed ? [{ envelope: parsed, claim }] : [];
       });
     },

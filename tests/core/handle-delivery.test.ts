@@ -69,10 +69,20 @@ const handle = (content: Buffer) => handleDelivery(inTransaction, handlers, cont
 describe('handleDelivery', () => {
   it('an early message is rescheduled, not completed', async () => {
     const { holdId, messageId } = await makeHold('A-1-1');
+    // available_at starts equal to expires_at, so move it first: only a real reschedule can bring it back.
     await rows(
-      `UPDATE outbox SET published_at = clock_timestamp(), claimed_until = clock_timestamp() WHERE id = $1::uuid`,
+      `UPDATE outbox SET available_at = available_at - interval '1 hour',
+              published_at = clock_timestamp(), claimed_until = clock_timestamp() WHERE id = $1::uuid`,
       [messageId],
     );
+    expect(
+      (
+        await rows(
+          `SELECT o.available_at = h.expires_at AS at_expiry FROM outbox o JOIN holds h ON h.id = $2::uuid WHERE o.id = $1::uuid`,
+          [messageId, holdId],
+        )
+      )[0],
+    ).toEqual({ at_expiry: false });
 
     expect(await handle(message(messageId, holdId))).toBe('ack');
 

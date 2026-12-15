@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { loadWorkerConfig, loggerOptions } from '@booking/config';
 import {
   createDatabase,
@@ -6,15 +7,21 @@ import {
   isDeadlockError,
   isTemporaryDatabaseError,
 } from '@booking/database';
-import { PublishReturnedError, connectBroker, describeError, startConsumers, startRelay } from '@booking/messaging';
+import { PublishReturnedError, connectBroker, describeError, startRelay } from '@booking/messaging';
 import { pino } from 'pino';
+import { superviseConsumers } from './consumers.js';
 import { handleDelivery, recordingFailures } from './handle-delivery.js';
 import { handlers } from './handlers.js';
 import { HEARTBEAT_FILE, startHeartbeat } from './heartbeat.js';
 import { startCleanUp, startReconciler } from './loops.js';
 
-/** Two queues with 3 each use at most 6 of the 8 connections; the relay and the reconciler keep the rest. */
+/**
+ * Two queues with 3 each use at most 6 of the 8 connections. The relay and the reconciler take one at a time, so
+ * under full load the hourly clean-up may wait a moment for a free connection.
+ */
 const PREFETCH = 3;
+/** On SIGTERM, how long handlers in hand may take before the worker closes anyway. */
+const DRAIN_LIMIT_MS = 20_000;
 
 const config = loadWorkerConfig(process.env);
 const log = pino(loggerOptions(config.logLevel, config.instanceId));
@@ -25,22 +32,14 @@ const database = createDatabase({
   applicationName: config.instanceId,
 });
 
-const outbox = createOutbox(database);
+const outbox = createOutbox(database, log);
 const inTransaction = createInTransaction(database);
 const handle = recordingFailures(outbox, log, (content) => handleDelivery(inTransaction, handlers, content, log));
 
-// Consumers get their own channel, so a repair of the publisher channel cannot take their messages with it. After a
-// reconnect the old consumers are gone with their connection, and these replace them.
-let consumers: { stop(): Promise<void> } | undefined;
+const consumers = superviseConsumers(PREFETCH, handle, log);
 
 // Retries until the broker accepts AMQP connections: its health check can pass before that.
-const broker = await connectBroker({
-  url: config.amqpUrl,
-  log,
-  onConnection: async (connection) => {
-    consumers = await startConsumers(await connection.createConfirmChannel(), PREFETCH, handle, { log });
-  },
-});
+const broker = await connectBroker({ url: config.amqpUrl, log, onConnection: consumers.onConnection });
 // The heartbeat starts after the first successful setup and is touched by the relay loop only, also while the broker is
 // away. The reconciler and clean-up must not touch it: they would keep a worker with a stuck relay looking healthy.
 const heartbeat = startHeartbeat(HEARTBEAT_FILE);
@@ -68,17 +67,38 @@ const relay = startRelay({
 const reconciler = startReconciler(database, log);
 const cleanUp = startCleanUp(database, log);
 
+/** Runs one stop step. A step that fails or takes too long is logged and the next one still runs. */
+async function step(name: string, work: () => Promise<unknown>, limitMs?: number): Promise<void> {
+  const timer = limitMs === undefined ? undefined : new AbortController();
+  const limit =
+    limitMs === undefined
+      ? []
+      : [
+          sleep(limitMs, undefined, { signal: timer?.signal }).then(() => {
+            log.warn({ step: name, limitMs }, 'stop step took too long, going on without it');
+          }),
+        ];
+  try {
+    await Promise.race([work(), ...limit]);
+  } catch (error) {
+    log.error({ step: name, ...describeError(error) }, 'stop step failed, going on');
+  } finally {
+    timer?.abort();
+  }
+}
+
 let stopping: Promise<void> | undefined;
 function stop(signal: string): void {
   stopping ??= (async () => {
     log.info({ signal }, 'worker stopping');
-    await consumers?.stop(); // no new messages, the ones in hand finish and are acknowledged first
-    await relay.stop();
-    await Promise.all([reconciler.stop(), cleanUp.stop()]);
-    await broker.close();
-    await database.$disconnect();
+    // No new messages; the handlers in hand, also those of older connections, finish and are acknowledged first.
+    await step('consumers', () => consumers.stop(), DRAIN_LIMIT_MS);
+    await step('relay', () => relay.stop());
+    await step('loops', () => Promise.all([reconciler.stop(), cleanUp.stop()]));
+    await step('broker', () => broker.close());
+    await step('database', () => database.$disconnect());
     log.info('worker stopped');
-  })().catch((error: unknown) => log.error(describeError(error), 'worker did not stop cleanly'));
+  })();
 }
 process.once('SIGTERM', () => stop('SIGTERM'));
 process.once('SIGINT', () => stop('SIGINT'));

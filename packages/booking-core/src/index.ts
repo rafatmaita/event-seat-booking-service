@@ -3,6 +3,7 @@ export * from './fingerprint.js';
 export * from './idempotency.js';
 export * from './ports.js';
 export * from './result.js';
+export * from './use-cases/allocate-section.js';
 export * from './use-cases/cancel-hold.js';
 export * from './use-cases/confirm-hold.js';
 export * from './use-cases/create-hold.js';
