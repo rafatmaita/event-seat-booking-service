@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Headers, HttpCode, Inject, Param, Post, Res } from '@nestjs/common';
 import { cancelHold, confirmHold, createHold, fingerprint, runIdempotent } from '@booking/booking-core';
 import type { IdempotentRequest, InTransaction, StoredResponse } from '@booking/booking-core';
-import { isValidIdempotencyKey, parseHoldBody } from '@booking/contracts';
+import { canonicalUuid, isValidIdempotencyKey, parseHoldBody } from '@booking/contracts';
 import { findStoredResponse } from '@booking/database';
 import type { Database } from '@booking/database';
 import type { Response } from 'express';
@@ -63,7 +63,9 @@ export class HoldsController {
     }
     // The endpoint takes no body, so the fingerprint covers none.
     const request: IdempotentRequest | null =
-      key === undefined ? null : { userId, key, fingerprint: fingerprint('hold.confirm', holdId, undefined) };
+      key === undefined
+        ? null
+        : { userId, key, fingerprint: fingerprint('hold.confirm', canonicalUuid(holdId) ?? holdId, undefined) };
     const stored = await runIdempotent(this.inTransaction, request, async (tx) =>
       toResponse(await confirmHold(tx, { holdId, userId, correlationId: requestId }), holdConfirmed),
     );

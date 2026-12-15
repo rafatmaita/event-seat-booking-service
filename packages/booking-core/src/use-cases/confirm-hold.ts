@@ -1,4 +1,4 @@
-import { isUuid } from '@booking/contracts';
+import { canonicalUuid } from '@booking/contracts';
 import type { LockedEvent, Tx } from '../ports.js';
 import type { Result } from '../result.js';
 
@@ -13,11 +13,13 @@ const notFound = { ok: false, code: 'HOLD_NOT_FOUND', message: 'Hold not found' 
 
 /** SPEC 4.3 "Confirm". The hold's event is found first, because the event lock comes before reading the hold. */
 export async function confirmHold(tx: Tx, input: HoldCommand): Promise<Result<Confirmed>> {
-  const eventId = isUuid(input.holdId) ? await tx.findHoldEvent(input.holdId) : null;
-  if (eventId === null) return notFound;
+  // Work keys compare text, so the id is lowercase from here on.
+  const holdId = canonicalUuid(input.holdId);
+  const eventId = holdId === null ? null : await tx.findHoldEvent(holdId);
+  if (holdId === null || eventId === null) return notFound;
   const locked = await tx.lockEvent(eventId);
   if (!locked) return notFound;
-  return confirmLockedHold(tx, locked, input);
+  return confirmLockedHold(tx, locked, { ...input, holdId });
 }
 
 /** Succeeds only if `locked.now` is before the deadline: at equality the hold has expired. */
