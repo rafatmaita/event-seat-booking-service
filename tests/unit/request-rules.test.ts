@@ -18,6 +18,17 @@ describe('fingerprint(operation, targetId, body)', () => {
       expect(fingerprint('hold.create', 'event-1', body)).toMatch(/^[0-9a-f]{64}$/);
     }
   });
+  it('accepts any body JSON.parse can produce within the 16 KB limit, however deeply nested', () => {
+    const arrays = JSON.parse('['.repeat(8000) + ']'.repeat(8000)) as unknown;
+    const objects = JSON.parse('{"a":'.repeat(2700) + '1' + '}'.repeat(2700)) as unknown;
+    const otherObjects = JSON.parse('{"a":'.repeat(2700) + '2' + '}'.repeat(2700)) as unknown;
+    const shallowerArrays = JSON.parse('['.repeat(7999) + ']'.repeat(7999)) as unknown;
+    const hashes = [arrays, objects, otherObjects, shallowerArrays].map((body) =>
+      fingerprint('hold.create', 'event-1', body),
+    );
+    for (const hash of hashes) expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(new Set(hashes).size).toBe(4);
+  });
 });
 
 describe('parseUserId(rawHeader): string | null', () => {
