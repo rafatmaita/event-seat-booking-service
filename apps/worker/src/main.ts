@@ -37,7 +37,7 @@ const broker = await connectBroker({
   url: config.amqpUrl,
   log,
   onConnection: async (connection) => {
-    consumers = await startConsumers(await connection.createConfirmChannel(), PREFETCH, handle);
+    consumers = await startConsumers(await connection.createConfirmChannel(), PREFETCH, handle, { log });
   },
 });
 // The heartbeat starts after the first successful setup and is touched by the loops, also while the broker is away.

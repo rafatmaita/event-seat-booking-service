@@ -1,7 +1,19 @@
 import type { ConfirmChannel, ConsumeMessage } from 'amqplib';
-import { WORK_QUEUES } from './topology.js';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { describeError } from './safe-error.js';
+import { WORK_QUEUES, declareTopology } from './topology.js';
 
 export type Verdict = 'ack' | 'dead-letter';
+
+export interface ConsumerOptions {
+  /** Queues to consume; the work queues unless a test brings its own. */
+  queues?: readonly string[];
+  /** Recreates what a cancelled consumer needs (its queue) before it subscribes again. */
+  declare?: (channel: ConfirmChannel) => Promise<void>;
+  /** Wait between attempts to subscribe again after the broker cancelled a consumer. */
+  resubscribeDelayMs?: number;
+  log?: { error(fields: object, message: string): void; warn(fields: object, message: string): void };
+}
 
 /**
  * One consumer per work queue on `channel`, manual ack, `prefetch` unacknowledged messages each (quorum queues have
@@ -12,7 +24,9 @@ export async function startConsumers(
   channel: ConfirmChannel,
   prefetch: number,
   handle: (content: Buffer) => Promise<Verdict>,
+  options: ConsumerOptions = {},
 ): Promise<{ stop(): Promise<void> }> {
+  const { queues = Object.values(WORK_QUEUES), declare = declareTopology, resubscribeDelayMs = 1000, log } = options;
   const inFlight = new Set<Promise<void>>();
 
   const deliver = async (message: ConsumeMessage): Promise<void> => {
@@ -30,21 +44,51 @@ export async function startConsumers(
     }
   };
 
-  await channel.prefetch(prefetch);
-  const tags: string[] = [];
-  for (const queue of Object.values(WORK_QUEUES)) {
+  let stopping = false;
+  let channelOpen = true;
+  channel.once('close', () => {
+    channelOpen = false;
+  });
+  const tags = new Map<string, string>();
+
+  const subscribe = async (queue: string): Promise<void> => {
     const { consumerTag } = await channel.consume(queue, (message) => {
-      if (message === null) return; // the broker cancelled this consumer
+      if (message === null) {
+        // The broker cancelled this consumer (the queue was deleted, say). Nothing else would bring it back.
+        tags.delete(queue);
+        if (stopping) return;
+        log?.error({ queue }, 'the broker cancelled a consumer, subscribing again');
+        resubscribe(queue).catch((error: unknown) => log?.error(describeError(error), 'could not resubscribe'));
+        return;
+      }
       const running = deliver(message).finally(() => inFlight.delete(running));
       inFlight.add(running);
     });
-    tags.push(consumerTag);
-  }
+    tags.set(queue, consumerTag);
+  };
+
+  // Declaring again is safe, and a consume on a missing queue would close the channel, so the queue comes first.
+  const resubscribe = async (queue: string): Promise<void> => {
+    while (!stopping && channelOpen && !tags.has(queue)) {
+      await sleep(resubscribeDelayMs);
+      if (stopping || !channelOpen) return;
+      try {
+        await declare(channel);
+        await subscribe(queue);
+      } catch (error) {
+        log?.warn(describeError(error), 'could not subscribe again, will retry');
+      }
+    }
+  };
+
+  await channel.prefetch(prefetch);
+  for (const queue of queues) await subscribe(queue);
 
   return {
     async stop() {
+      stopping = true;
       try {
-        await Promise.all(tags.map((tag) => channel.cancel(tag)));
+        await Promise.all([...tags.values()].map((tag) => channel.cancel(tag)));
       } catch {
         // A lost channel has stopped delivering already.
       }

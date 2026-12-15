@@ -12,4 +12,4 @@ export {
   declareTopology,
 } from './topology.js';
 export { startConsumers } from './consumer.js';
-export type { Verdict } from './consumer.js';
+export type { ConsumerOptions, Verdict } from './consumer.js';
