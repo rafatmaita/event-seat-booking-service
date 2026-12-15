@@ -1,6 +1,6 @@
 # Event Seat Booking Service: Specification
 
-Status: **Phase 0 draft, awaiting owner approval.** No application code exists yet.
+Status: **Approved by the owner on 2026-12-15**, with decisions D1–D5 as recommended. Changes after that date are noted in the commit that makes them.
 Sources: the employer's task (rules R1–R10, tests T1–T5, API §4; authoritative) and the owner's engineering brief (RabbitMQ and quality requirements). This file is the single source for names, states and rules. Other documents link here instead of repeating it.
 
 ## 1. Goal and scope
@@ -15,7 +15,7 @@ Priority when time is short: R1, R5, R7, R8, R10 and T1–T5 first. Optional too
 
 ## 2. Decisions that need the owner's approval
 
-Each has a recommendation that the rest of this spec assumes.
+The owner approved all five recommendations on 2026-12-15. The rest of this spec assumes them.
 
 | ID | Question | Recommendation | Why |
 |---|---|---|---|

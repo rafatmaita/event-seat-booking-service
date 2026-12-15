@@ -1,6 +1,6 @@
 # ADR 0010: Optional tooling
 
-Status: Proposed, awaiting owner approval
+Status: Accepted by the owner, 2026-12-15
 
 ## Context
 

@@ -113,7 +113,7 @@ A missing stack stops integration tests with `Services are not ready`. That is n
 
 ### A01: Specification, design, tests and plan
 
-**Priority** P0 · **Depends on** none · **Covers** all R and T, on paper · **Status:** implemented, not yet approved
+**Priority** P0 · **Depends on** none · **Covers** all R and T, on paper · **Status:** implemented, approved 2026-12-15
 
 - [x] SPEC.md, `docs/schema.sql` and the design documents it links
 - [x] Test suite for T1–T5, the API and the waitlist, written before the code
@@ -123,11 +123,11 @@ A missing stack stops integration tests with `Services are not ready`. That is n
 
 ### A02: Owner approval
 
-**Priority** P0 · **Depends on** A01 · **Covers** SPEC §2 · **Status:** blocked, waiting for the owner
+**Priority** P0 · **Depends on** A01 · **Covers** SPEC §2 · **Status:** tested (approved 2026-12-15)
 
-- [ ] The owner answers D1–D5 and approves the spec and this plan.
-- [ ] Record the answers and date in SPEC §2, and change SPEC's status line.
-- [ ] If an answer differs from the recommendation, update these tasks first:
+- [x] The owner answers D1–D5 and approves the spec and this plan.
+- [x] Record the answers and date in SPEC §2, and change SPEC's status line.
+- [x] If an answer differs from the recommendation, update these tasks first:
 
 | Decision | Tasks affected |
 |---|---|
@@ -137,7 +137,7 @@ A missing stack stops integration tests with `Services are not ready`. That is n
 | D4 outbox as dedup record | C01, E02 |
 | D5 Prisma version | C01, D01 |
 
-- [ ] Commit: `docs: record owner approval of the specification`
+- [x] Commit: `docs: record owner approval of the specification`
 
 ---
 

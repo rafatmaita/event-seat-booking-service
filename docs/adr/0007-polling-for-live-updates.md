@@ -1,6 +1,6 @@
 # ADR 0007: Polling for live updates
 
-Status: Proposed, awaiting owner approval
+Status: Accepted by the owner, 2026-12-15
 
 ## Context
 

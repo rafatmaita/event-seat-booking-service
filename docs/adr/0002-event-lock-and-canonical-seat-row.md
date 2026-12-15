@@ -1,6 +1,6 @@
 # ADR 0002: Event lock and one canonical row per seat
 
-Status: Proposed, awaiting owner approval
+Status: Accepted by the owner, 2026-12-15
 
 ## Context
 

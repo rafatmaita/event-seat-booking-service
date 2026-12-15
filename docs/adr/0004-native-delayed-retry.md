@@ -1,6 +1,6 @@
 # ADR 0004: Native delayed retry
 
-Status: Proposed, awaiting owner approval
+Status: Accepted by the owner, 2026-12-15
 
 Decision D2 in [SPEC §2](../../SPEC.md#2-decisions-that-need-the-owners-approval).
 

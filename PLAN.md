@@ -2,7 +2,7 @@
 
 How the work in [TASKS.md](TASKS.md) is sequenced, checked and cut. What is being built: [SPEC.md](SPEC.md).
 
-**Status (2026-12-15):** Phase 0 documents are written. Implementation has not started and waits for the owner's approval.
+**Status (2026-12-15):** Phase 0 documents are written. The owner approved the spec, decisions D1–D5 and this plan the same day.
 
 ## Critical path
 
@@ -74,5 +74,4 @@ Never cut: the event lock and constraints, T1–T5, the waitlist gate, crash rec
 | Blocker | Who | Blocks |
 |---|---|---|
 | Docker Desktop is installed but not running | Owner starts it | B02 and everything after it |
-| Decisions D1–D5 are not answered (SPEC [§2](SPEC.md#2-decisions-that-need-the-owners-approval)) | Owner | All implementation |
 | Publishing and submitting | Owner only | Last step of L03 |

@@ -1,6 +1,6 @@
 # ADR 0003: Outbox with a completion marker
 
-Status: Proposed, awaiting owner approval
+Status: Accepted by the owner, 2026-12-15
 
 Decision D4 in [SPEC §2](../../SPEC.md#2-decisions-that-need-the-owners-approval).
 

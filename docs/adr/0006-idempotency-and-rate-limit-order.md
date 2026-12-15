@@ -1,6 +1,6 @@
 # ADR 0006: Idempotency and rate limit order
 
-Status: Proposed, awaiting owner approval
+Status: Accepted by the owner, 2026-12-15
 
 Decision D3 in [SPEC §2](../../SPEC.md#2-decisions-that-need-the-owners-approval).
 
