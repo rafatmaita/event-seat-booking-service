@@ -11,6 +11,7 @@ import { pino } from 'pino';
 import { handleDelivery, recordingFailures } from './handle-delivery.js';
 import { handlers } from './handlers.js';
 import { HEARTBEAT_FILE, startHeartbeat } from './heartbeat.js';
+import { startCleanUp, startReconciler } from './loops.js';
 
 /** Two queues with 3 each use at most 6 of the 8 connections; the relay and the reconciler keep the rest. */
 const PREFETCH = 3;
@@ -63,12 +64,16 @@ const relay = startRelay({
   },
 });
 
+const reconciler = startReconciler(database, log, heartbeat.beat);
+const cleanUp = startCleanUp(database, log, heartbeat.beat);
+
 let stopping: Promise<void> | undefined;
 function stop(signal: string): void {
   stopping ??= (async () => {
     log.info({ signal }, 'worker stopping');
     await consumers?.stop(); // no new messages, the ones in hand finish and are acknowledged first
     await relay.stop();
+    await Promise.all([reconciler.stop(), cleanUp.stop()]);
     await broker.close();
     await database.$disconnect();
     log.info('worker stopped');

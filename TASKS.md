@@ -533,7 +533,7 @@ The consumer turns `ack` into ack, `dead-letter` into `reject(message, false)`, 
 
 ### E03: Reconciler, repair and clean-up
 
-**Priority** P0 · **Depends on** E02 · **Covers** R10, R7 (handoff never stuck) · **Status:** planned
+**Priority** P0 · **Depends on** E02 · **Covers** R10, R7 (handoff never stuck) · **Status:** tested
 
 **Files**
 - Create: `packages/database/src/maintenance.ts`, `apps/worker/src/loops.ts`
@@ -547,16 +547,16 @@ export function repairMissingWork(db: Database): Promise<number>;         // log
 export function cleanUp(db: Database, batchSize: number): Promise<{ idempotencyRecords: number; outboxRows: number }>;
 ```
 
-- [ ] Write `tests/core/reconciler.test.ts` (workers stopped; set times by SQL):
+- [x] Write `tests/core/reconciler.test.ts` (workers stopped; set times by SQL):
   - `work published long ago is sent again with the same id`: published 80 s ago with `resend_count` 0; after the call `published_at` is null, `resend_count` is 1 and `id` is unchanged.
   - `each re-send waits longer`: published 80 s ago with `resend_count` 1 is untouched; 150 s ago is picked.
   - `finished work is never sent again`.
   - `repair recreates lost work`: delete the expiry row of an overdue hold, and the allocation row of a `handoff` seat; one call inserts both, and a second call repairs nothing.
   - `clean-up removes only what is over`: an idempotency record expired 1 minute ago and an outbox row completed 25 hours ago are deleted; a live record, a row completed 1 hour ago and an uncompleted old row stay.
-- [ ] Run `npm run test:core -- reconciler`. Expected: fails, module missing.
-- [ ] Implement SPEC §5 points 4–6 and the three loops. Repair takes each event's lock in its own transaction, so it never holds two event locks. A loop that fails logs the error and runs again; it never ends the process.
-- [ ] Run the file again. Expected: pass.
-- [ ] Commit: `feat: re-send stuck work and clean up finished records`
+- [x] Run `npm run test:core -- reconciler`. Expected: fails, module missing.
+- [x] Implement SPEC §5 points 4–6 and the three loops. Repair takes each event's lock in its own transaction, so it never holds two event locks. A loop that fails logs the error and runs again; it never ends the process.
+- [x] Run the file again. Expected: pass.
+- [x] Commit: `feat: re-send stuck work and clean up finished records`
 
 ---
 
