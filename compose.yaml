@@ -1,0 +1,164 @@
+# `docker compose up -d --build --wait` starts everything. Every value has a default, so no .env file is needed.
+# Start order, networks and volumes: docs/INFRASTRUCTURE.md.
+name: event-seat-booking-service
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: infrastructure/docker/app.Dockerfile
+  image: event-seat-booking-app:local
+  init: true
+  networks: [data]
+  environment: &app-environment
+    DATABASE_URL: postgres://${POSTGRES_USER:-booking}:${POSTGRES_PASSWORD:-booking}@postgres:5432/${POSTGRES_DB:-booking}
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+
+x-api: &api
+  <<: *app
+  command: ['node', 'apps/api/dist/main.js']
+  restart: unless-stopped
+  stop_grace_period: 15s
+  networks: [edge, data]
+  environment: &api-environment
+    <<: *app-environment
+    PORT: '4000'
+    REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+    DB_POOL_MAX: ${DB_POOL_MAX:-10}
+  healthcheck:
+    test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:4000/health']
+    interval: 5s
+    timeout: 3s
+    retries: 5
+    start_period: 15s
+  depends_on: &api-depends-on
+    postgres: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+
+x-worker: &worker
+  <<: *app
+  command: ['node', 'apps/worker/dist/main.js']
+  # T3 kills the workers and must be the only one to start them again.
+  restart: 'no'
+  stop_grace_period: 30s
+  environment: &worker-environment
+    <<: *app-environment
+    AMQP_URL: amqp://${RABBITMQ_DEFAULT_USER:-booking}:${RABBITMQ_DEFAULT_PASS:-booking}@rabbitmq:5672?heartbeat=15
+    DB_POOL_MAX: '8'
+  healthcheck:
+    test: ['CMD', 'node', 'apps/worker/dist/healthcheck.js']
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 15s
+  depends_on: *api-depends-on
+
+services:
+  postgres:
+    image: postgres:18.7-alpine3.24
+    restart: unless-stopped
+    networks: [data]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-booking}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-booking}
+      POSTGRES_DB: ${POSTGRES_DB:-booking}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8
+    ports: ['127.0.0.1:${POSTGRES_HOST_PORT:-15432}:5432']
+    volumes: ['postgres-data:/var/lib/postgresql'] # PostgreSQL 18 keeps its data one level above /data
+    healthcheck:
+      # Probe over TCP: while a fresh volume initialises, a temporary server answers on the Unix socket only.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-booking} -d ${POSTGRES_DB:-booking}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8.6.10-alpine3.23
+    restart: unless-stopped
+    networks: [data]
+    command: ['redis-server', '--save', '', '--appendonly', 'no'] # the limiter window is short; no persistence needed
+    ports: ['127.0.0.1:${REDIS_HOST_PORT:-16379}:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4.3.9-alpine
+    hostname: rabbitmq # the data directory is named after the host name; a recreated container must keep it
+    restart: unless-stopped
+    networks: [data]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-booking}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-booking}
+    ports: ['127.0.0.1:${RABBITMQ_HOST_PORT:-15673}:5672']
+    volumes: ['rabbitmq-data:/var/lib/rabbitmq']
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  # One-shot: applies the migrations (retrying a few times if the database is not reachable yet), then the repeatable seed. Exit code 0 is its success.
+  migrate:
+    <<: *app
+    command:
+      - sh
+      - -c
+      - |
+        cd packages/database
+        n=0
+        until ./node_modules/.bin/prisma migrate deploy; do
+          n=$$((n + 1))
+          [ "$$n" -ge 10 ] && exit 1
+          sleep 2
+        done
+        cd ../..
+        node packages/database/dist/seed-main.js
+    restart: 'no'
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api-1:
+    <<: *api
+    environment: { <<: *api-environment, INSTANCE_ID: api-1 }
+
+  api-2:
+    <<: *api
+    environment: { <<: *api-environment, INSTANCE_ID: api-2 }
+
+  worker-1:
+    <<: *worker
+    environment: { <<: *worker-environment, INSTANCE_ID: worker-1 }
+
+  worker-2:
+    <<: *worker
+    environment: { <<: *worker-environment, INSTANCE_ID: worker-2 }
+
+  gateway:
+    image: nginx:1.30.9-alpine3.24
+    restart: unless-stopped
+    stop_grace_period: 15s
+    networks: [edge]
+    ports: ['8080:8080']
+    volumes: ['./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro']
+    # Nginx looks up the API addresses only when it starts: a recreated API restarts the gateway too.
+    depends_on:
+      api-1: { condition: service_healthy, restart: true }
+      api-2: { condition: service_healthy, restart: true }
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/gateway-health']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+networks:
+  edge:
+  data:
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

@@ -203,7 +203,7 @@ Variable names and defaults: [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) §
 
 ### B02: One-command stack with health and identity
 
-**Priority** P0 · **Depends on** B01 · **Covers** SPEC §6 (identity, headers, `/health`), §9; R10 (two workers) · **Status:** planned
+**Priority** P0 · **Depends on** B01 · **Covers** SPEC §6 (identity, headers, `/health`), §9; R10 (two workers) · **Status:** tested
 
 **Files**
 - Create: `compose.yaml`, `infrastructure/docker/app.Dockerfile`, `infrastructure/nginx/nginx.conf`
@@ -225,14 +225,14 @@ Start order, health checks, networks, volumes, Nginx rules and shutdown follow [
 - `UP` recreates the API containers after every code change, and Nginx looks their addresses up only when it starts. The gateway therefore depends on both APIs with `condition: service_healthy` and `restart: true`.
 - `/health` uses its own `pg` pool of one connection until D01 replaces it.
 
-- [ ] Run `npm run test:integration -- holds-api`. Expected: stops with `Services are not ready`.
-- [ ] Write the Dockerfile (multi-stage, frozen lockfile, non-root, one image for API, worker and migrations) and `compose.yaml` with every service except `web` and `migrate`. Health checks on all services; named volumes, with the PostgreSQL volume at `/var/lib/postgresql`.
-- [ ] Implement `/health`, the identity check, the error filter and the headers from SPEC §6. The identity check is middleware, so it also covers paths that have no route yet; it skips `/health`, and `/docs` from G02 on.
-- [ ] Run `UP`, then `docker compose ps`. Expected: exit 0; two APIs, two workers, gateway, PostgreSQL, Redis and RabbitMQ all healthy.
-- [ ] Run `for i in 1 2 3 4; do curl -si localhost:8080/health | grep -i x-instance-id; done`. Expected: two instance ids, alternating.
-- [ ] Recreate both APIs without naming them: `LOG_LEVEL=debug docker compose up -d --wait`. Expected: `docker inspect -f '{{.State.StartedAt}}'` shows that the gateway restarted too, and the loop still shows two instances and no 503. Naming `api-1 api-2` would leave the gateway alone, with old addresses; then it needs `docker compose restart gateway`.
-- [ ] Run `curl -s -o /dev/null -w '%{http_code}' localhost:8080/me`. Expected: `400`, because the user header is missing.
-- [ ] Commit: `feat: start the API, workers, gateway and data services with one command`
+- [x] Run `npm run test:integration -- holds-api`. Expected: stops with `Services are not ready`.
+- [x] Write the Dockerfile (multi-stage, frozen lockfile, non-root, one image for API, worker and migrations) and `compose.yaml` with every service except `web` and `migrate`. Health checks on all services; named volumes, with the PostgreSQL volume at `/var/lib/postgresql`.
+- [x] Implement `/health`, the identity check, the error filter and the headers from SPEC §6. The identity check is middleware, so it also covers paths that have no route yet; it skips `/health`, and `/docs` from G02 on.
+- [x] Run `UP`, then `docker compose ps`. Expected: exit 0; two APIs, two workers, gateway, PostgreSQL, Redis and RabbitMQ all healthy.
+- [x] Run `for i in 1 2 3 4; do curl -si localhost:8080/health | grep -i x-instance-id; done`. Expected: two instance ids, alternating.
+- [x] Recreate both APIs without naming them: `LOG_LEVEL=debug docker compose up -d --wait`. Expected: `docker inspect -f '{{.State.StartedAt}}'` shows that the gateway restarted too, and the loop still shows two instances and no 503. Naming `api-1 api-2` would leave the gateway alone, with old addresses; then it needs `docker compose restart gateway`.
+- [x] Run `curl -s -o /dev/null -w '%{http_code}' localhost:8080/me`. Expected: `400`, because the user header is missing.
+- [x] Commit: `feat: start the API, workers, gateway and data services with one command`
 
 ---
 
@@ -240,7 +240,7 @@ Start order, health checks, networks, volumes, Nginx rules and shutdown follow [
 
 ### C01: Migration, seed and migrate job
 
-**Priority** P0 · **Depends on** B02 · **Covers** R1, R2, R4, R5, R7 (constraints) · **Status:** planned
+**Priority** P0 · **Depends on** B02 · **Covers** R1, R2, R4, R5, R7 (constraints) · **Status:** tested
 
 **Files**
 - Create: `packages/database/prisma.config.ts`, `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/0001_initial/migration.sql`, `packages/database/prisma/migrations/migration_lock.toml`, `packages/database/src/{index,client,seed}.ts`
@@ -257,16 +257,16 @@ export function getEvent(db: Database, eventId: string): Promise<EventResponse |
 export function getSeatMap(db: Database, eventId: string, viewerId: string): Promise<SeatDto[] | null>;
 ```
 
-- [ ] Write `tests/core/seed.test.ts`:
+- [x] Write `tests/core/seed.test.ts`:
   - `repeating the seed changes nothing`: on `summer-concert-2027`, read all seat rows, call `seedSummerConcert` twice, read again; 500 rows, deeply equal.
   - `refuses a database that is not UTF-8`: create a temporary `SQL_ASCII` database from `template0`, run `migration.sql` in it, expect the error `database encoding must be UTF8`, and drop the database.
-- [ ] Run `npm run test:core -- seed`. Expected: fails, the modules do not exist.
-- [ ] Copy `docs/schema.sql` into the migration unchanged. Write `schema.prisma` to match it by hand; never run `migrate dev` or `db push`. Do not declare time defaults in Prisma.
-- [ ] Set the three timeouts from SPEC §4.1 as **connection options** in `createDatabase`. Not on the role, database or server: the tests use the same role, and T3 sits idle in a transaction for longer than 5 s. Attach an error handler to the pool so that a dropped idle connection cannot end the process.
-- [ ] Write the seed with `ON CONFLICT DO NOTHING`; PostgreSQL computes the start time. Add the job, the two read endpoints, and 404 `EVENT_NOT_FOUND`. Each seat status is computed in one SQL query, following SPEC §4.5.
-- [ ] Run `UP; echo $?`. Expected: `0`, even though `migrate` has exited. If Compose reports a failure because the one-shot job has finished, follow INFRASTRUCTURE §1 "To verify" and tell the owner, since the test setup's message names this command.
-- [ ] Run `npm run test:core -- seed` and `npm run test:integration -- holds-api -t "seeded event"`. Expected: pass.
-- [ ] Commit: `feat: add the initial migration, repeatable seed and event reads`
+- [x] Run `npm run test:core -- seed`. Expected: fails, the modules do not exist.
+- [x] Copy `docs/schema.sql` into the migration unchanged. Write `schema.prisma` to match it by hand; never run `migrate dev` or `db push`. Do not declare time defaults in Prisma.
+- [x] Set the three timeouts from SPEC §4.1 as **connection options** in `createDatabase`. Not on the role, database or server: the tests use the same role, and T3 sits idle in a transaction for longer than 5 s. Attach an error handler to the pool so that a dropped idle connection cannot end the process.
+- [x] Write the seed with `ON CONFLICT DO NOTHING`; PostgreSQL computes the start time. Add the job, the two read endpoints, and 404 `EVENT_NOT_FOUND`. Each seat status is computed in one SQL query, following SPEC §4.5.
+- [x] Run `UP; echo $?`. Expected: `0`, even though `migrate` has exited. If Compose reports a failure because the one-shot job has finished, follow INFRASTRUCTURE §1 "To verify" and tell the owner, since the test setup's message names this command.
+- [x] Run `npm run test:core -- seed` and `npm run test:integration -- holds-api -t "seeded event"`. Expected: pass.
+- [x] Commit: `feat: add the initial migration, repeatable seed and event reads`
 
 ---
 

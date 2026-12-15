@@ -6,7 +6,7 @@ Design only: no `compose.yaml` or Dockerfile exists. Images, ports and the host 
 
 | Service | Waits for | Health check (proposed) |
 |---|---|---|
-| `postgres` | nothing | `pg_isready -U booking -d booking` |
+| `postgres` | nothing | `pg_isready -h 127.0.0.1 -U booking -d booking` |
 | `redis` | nothing | `redis-cli ping` |
 | `rabbitmq` | nothing | `rabbitmq-diagnostics -q ping` |
 | `migrate` | `postgres` healthy | none; success is exit code 0. Stops if the encoding is not UTF-8 ([SPEC section 9](../SPEC.md#9-setup-and-topology)) |
@@ -23,6 +23,8 @@ Design only: no `compose.yaml` or Dockerfile exists. Images, ports and the host 
 - Healthy start is also what `docker compose up -d --wait` waits for, which is what the test setup tells the user to run.
 
 **To verify:** how the installed Compose version treats the one-shot `migrate` under `up -d --wait`. If it reports an error for a service that exits with code 0, start with `up -d` and poll `/health` instead, and change the message in `global-setup.ts`.
+
+**Result (C01):** `docker compose up -d --build --wait` exits 0 with `migrate` exited with code 0 (`service_completed_successfully`); no change was needed.
 
 ## 2. Networks and ports
 
