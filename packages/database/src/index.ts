@@ -9,3 +9,4 @@ export { createInTransaction } from './transaction.js';
 export { isDeadlockError, isTemporaryDatabaseError } from './errors.js';
 export { createOutbox } from './outbox.js';
 export { createTx } from './tx.js';
+export { cleanUp, repairMissingWork, resendStuckWork } from './maintenance.js';
