@@ -41,7 +41,8 @@ const broker = await connectBroker({
     consumers = await startConsumers(await connection.createConfirmChannel(), PREFETCH, handle, { log });
   },
 });
-// The heartbeat starts after the first successful setup and is touched by the loops, also while the broker is away.
+// The heartbeat starts after the first successful setup and is touched by the relay loop only, also while the broker is
+// away. The reconciler and clean-up must not touch it: they would keep a worker with a stuck relay looking healthy.
 const heartbeat = startHeartbeat(HEARTBEAT_FILE);
 
 const relay = startRelay({
@@ -64,8 +65,8 @@ const relay = startRelay({
   },
 });
 
-const reconciler = startReconciler(database, log, heartbeat.beat);
-const cleanUp = startCleanUp(database, log, heartbeat.beat);
+const reconciler = startReconciler(database, log);
+const cleanUp = startCleanUp(database, log);
 
 let stopping: Promise<void> | undefined;
 function stop(signal: string): void {
