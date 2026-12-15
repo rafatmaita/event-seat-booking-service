@@ -24,14 +24,17 @@ async function passTheWait(user: string): Promise<void> {
 /** An empty seat list is refused with 400, but it still reaches the limiter and uses a slot (SPEC 7.2). */
 const useSlot = (user: string, key?: string) => hold(eventId, user, [], key);
 
-it('a slot frees when its minute ends, and a refused request did not extend the wait', async () => {
+it('a slot frees when its minute ends, and a refused request does not use a slot', async () => {
   const user = newUser('rw');
   for (let i = 0; i < 10; i++) expect((await useSlot(user)).status).toBe(400);
   for (let i = 0; i < 3; i++) expect((await useSlot(user)).status).toBe(429);
 
+  // The wait below moves every entry back, refused ones included, so the rule is checked here: only the ten
+  // requests that passed hold a slot. A script that recorded refusals would leave 13 members (SPEC 7.2).
+  expect(await redis.zcard(`rate:hold:${user}`)).toBe(10);
+
   await passTheWait(user);
 
-  // If the three refused requests had used slots, three of these ten would be refused.
   for (let i = 0; i < 10; i++) expect((await useSlot(user)).status).toBe(400);
   expect((await useSlot(user)).status).toBe(429);
 });

@@ -44,7 +44,7 @@ export class HoldsController {
     }
 
     // Step 3. A 429 is never stored: that request did not start, so the same key works after the wait (SPEC 7.3).
-    await this.takeSlot(userId, key);
+    await this.takeSlot(userId, key, requestId);
 
     const seatIds = parseHoldBody(body);
     if (request === null && seatIds === null) throw new ApiError(400, 'INVALID_REQUEST', INVALID_SEATS);
@@ -56,9 +56,9 @@ export class HoldsController {
     send(res, stored);
   }
 
-  private async takeSlot(userId: string, key: string | undefined): Promise<void> {
+  private async takeSlot(userId: string, key: string | undefined, requestId: string): Promise<void> {
     try {
-      const decision = await this.limiter.takeSlot(userId, key);
+      const decision = await this.limiter.takeSlot(userId, key, requestId);
       if (decision.allowed) return;
       throw new ApiError(429, 'RATE_LIMITED', 'Too many hold requests, try again later', {
         retryAfterSeconds: decision.retryAfterSeconds,
