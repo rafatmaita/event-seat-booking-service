@@ -593,7 +593,7 @@ cancelWaitingEntry(locked: LockedEvent, entryId: string): Promise<void>;   // no
 
 ### F02: Offers, and a worker crash in the middle (T3)
 
-**Priority** P0 · **Depends on** F01 · **Covers** R7, R10, R1, R2; **T3** · **Status:** planned
+**Priority** P0 · **Depends on** F01 · **Covers** R7, R10, R1, R2; **T3** · **Status:** tested
 
 **Files**
 - Create: `packages/booking-core/src/use-cases/allocate-section.ts`
@@ -612,15 +612,15 @@ markOffered(locked: LockedEvent, entryId: string): Promise<void>;
 freeLeftoverSeats(locked: LockedEvent, section: Section): Promise<void>;
 ```
 
-- [ ] Write `tests/integration/waitlist-sections.test.ts`:
+- [x] Write `tests/integration/waitlist-sections.test.ts`:
   - `one hold across two sections serves each section's own queue`: a hold on `A-1-1`, `B-1-1` and `C-1-1`, with waiters in A and B only; after cancel, `C-1-1` is free at once, and the two waiters are offered `A-1-1` and `B-1-1`.
   - `an offer can be confirmed, and one that lapses goes to the next person`: the first waiter's offer expires through `expireIn`; the second waiter gets the same seat and confirms with 200; the first entry stays `offered`.
-- [ ] `UP`, run `npm run test:integration -- waitlist`. Expected: offer tests fail; the allocation handler still throws.
-- [ ] Implement SPEC §4.3 "Allocate". First release overdue holds of people waiting in this section; then read eligible entries and available seats; then call `allocateSeats`. Create each offer with `placeHold`, so the offer row is written before `UPDATE seats`: T3 freezes the worker exactly there. Take no row lock on `seats` earlier.
-- [ ] `UP`, run `npm run test:integration -- waitlist`. Expected: all waitlist files pass.
-- [ ] Run `npm run test:integration -- t3-worker-crash`. Expected: both tests pass, **T3 green**. The first can take more than a minute when it needs the reconciler.
-- [ ] Run `npm test`. Expected: everything passes. Save the summary in `evidence/`.
-- [ ] Commit: `feat: offer released seats to the waitlist exactly once`
+- [x] `UP`, run `npm run test:integration -- waitlist`. Expected: offer tests fail; the allocation handler still throws.
+- [x] Implement SPEC §4.3 "Allocate". First release overdue holds of people waiting in this section; then read eligible entries and available seats; then call `allocateSeats`. Create each offer with `placeHold`, so the offer row is written before `UPDATE seats`: T3 freezes the worker exactly there. Take no row lock on `seats` earlier.
+- [x] `UP`, run `npm run test:integration -- waitlist`. Expected: all waitlist files pass.
+- [x] Run `npm run test:integration -- t3-worker-crash`. Expected: both tests pass, **T3 green**. The first can take more than a minute when it needs the reconciler.
+- [x] Run `npm test`. Expected: everything passes. Save the summary in `evidence/`.
+- [x] Commit: `feat: offer released seats to the waitlist exactly once`
 
 ---
 

@@ -325,6 +325,63 @@ export function createTx(client: Client): Tx {
         locked.eventId,
       );
     },
+
+    async findOverdueHoldsOfWaiting(locked, section) {
+      const rows = await client.$queryRawUnsafe<{ hold_id: string; user_id: string }[]>(
+        `SELECT h.id::text AS hold_id, h.user_id FROM holds h
+          WHERE h.event_id = $1::text AND h.status = 'active' AND h.expires_at <= $3::timestamptz
+            AND EXISTS (SELECT 1 FROM waitlist_entries w
+                         WHERE w.event_id = h.event_id AND w.user_id = h.user_id
+                           AND w.section = $2::text AND w.status = 'waiting')
+          ORDER BY h.expires_at, h.id`,
+        locked.eventId,
+        section,
+        locked.now,
+      );
+      return rows.map((row) => ({ holdId: row.hold_id, userId: row.user_id }));
+    },
+
+    async readEligibleEntries(locked, section) {
+      const rows = await client.$queryRawUnsafe<{ id: string; seat_count: number; user_id: string }[]>(
+        `SELECT w.id::text AS id, w.seat_count, w.user_id FROM waitlist_entries w
+          WHERE w.event_id = $1::text AND w.section = $2::text AND w.status = 'waiting'
+            AND NOT EXISTS (SELECT 1 FROM holds h
+                             WHERE h.event_id = w.event_id AND h.user_id = w.user_id AND h.status = 'active')
+          ORDER BY w.seq`,
+        locked.eventId,
+        section,
+      );
+      return rows.map((row) => ({ entryId: row.id, count: row.seat_count, userId: row.user_id }));
+    },
+
+    async readAvailableSeats(locked, section) {
+      const rows = await client.$queryRawUnsafe<{ seat_id: string; row_no: number; seat_no: number }[]>(
+        `SELECT seat_id, row_no, seat_no FROM seats
+          WHERE event_id = $1::text AND section = $2::text AND state IN ('free', 'handoff')`,
+        locked.eventId,
+        section,
+      );
+      return rows.map((row) => ({ seatId: row.seat_id, row: row.row_no, number: row.seat_no }));
+    },
+
+    async markOffered(locked, entryId) {
+      const marked = await client.$executeRawUnsafe(
+        `UPDATE waitlist_entries SET status = 'offered'
+          WHERE id = $1::uuid AND event_id = $2::text AND status = 'waiting'`,
+        entryId,
+        locked.eventId,
+      );
+      if (marked !== 1) throw new Error('cannot mark the entry offered: it is not waiting in this event');
+    },
+
+    async freeLeftoverSeats(locked, section) {
+      await client.$executeRawUnsafe(
+        `UPDATE seats SET state = 'free'
+          WHERE event_id = $1::text AND section = $2::text AND state = 'handoff'`,
+        locked.eventId,
+        section,
+      );
+    },
   };
 }
 
