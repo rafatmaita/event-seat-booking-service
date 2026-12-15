@@ -1,5 +1,11 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { cleanUp, isTemporaryDatabaseError, repairMissingWork, resendStuckWork } from '@booking/database';
+import {
+  cleanUp,
+  isDeadlockError,
+  isTemporaryDatabaseError,
+  repairMissingWork,
+  resendStuckWork,
+} from '@booking/database';
 import type { Database } from '@booking/database';
 import { describeError } from '@booking/messaging';
 import type { Loop } from '@booking/messaging';
@@ -9,9 +15,12 @@ export const RECONCILER_INTERVAL_MS = 5_000;
 export const CLEAN_UP_INTERVAL_MS = 60 * 60 * 1000;
 const CLEAN_UP_BATCH_SIZE = 1_000;
 
-/** A database that is away for a moment is expected now and then, so it is a warning; anything else is a bug. */
+/**
+ * A database that is away for a moment is expected now and then, so it is a warning; anything else is a bug. So is a
+ * deadlock, although it is temporary: the design says it cannot happen (SPEC section 4.1).
+ */
 function reportFailure(log: Logger, name: string, error: unknown, fields: object = {}): void {
-  const report = isTemporaryDatabaseError(error) ? log.warn : log.error;
+  const report = isTemporaryDatabaseError(error) && !isDeadlockError(error) ? log.warn : log.error;
   report.call(log, { ...fields, ...describeError(error) }, `${name} failed, it will run again`);
 }
 

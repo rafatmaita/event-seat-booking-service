@@ -25,6 +25,8 @@ export interface BrokerOptions {
   connectTimeoutMs?: number;
   /** Runs after the topology exists, on the first connection and after every reconnect (E02 starts consumers here). */
   onConnection?: (connection: ChannelModel) => Promise<void>;
+  /** Aborting closes the connection and ends the retries; a `connectBroker` that is still waiting then rejects. */
+  signal?: AbortSignal;
 }
 
 export interface Broker {
@@ -47,7 +49,7 @@ export function withHeartbeat(url: string): string {
  * the topology and the channel. Resolves after the first successful setup.
  */
 export async function connectBroker(options: BrokerOptions): Promise<Broker> {
-  const { url, log, onConnection, connectTimeoutMs = CONNECT_TIMEOUT_MS } = options;
+  const { url, log, onConnection, signal, connectTimeoutMs = CONNECT_TIMEOUT_MS } = options;
   let channel: ConfirmChannel | null = null;
   let current: ChannelModel | null = null;
   let closing = false;
@@ -122,6 +124,8 @@ export async function connectBroker(options: BrokerOptions): Promise<Broker> {
     log.warn(describeError(error), 'broker connection lost, reconnecting');
   });
   connection.on('connect', () => log.info({}, 'broker connected'));
+  signal?.addEventListener('abort', () => void connection.close().catch(() => {}), { once: true });
+  if (signal?.aborted) await connection.close().catch(() => {});
   await connection.waitForConnect();
 
   const publish = (envelope: WorkEnvelope): Promise<'confirmed' | 'returned'> => {

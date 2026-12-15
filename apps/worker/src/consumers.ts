@@ -46,6 +46,8 @@ export function superviseConsumers(
       await channel.close().catch(() => {});
       return false;
     }
+    // Without a listener a channel error (a failed declare closes it with one) would throw and end the process.
+    channel.on('error', (error: Error) => log.warn(describeError(error), 'consumer channel error while starting'));
     let started: Consumers;
     try {
       await declareTopology(channel);

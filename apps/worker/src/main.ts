@@ -42,7 +42,7 @@ const consumers = superviseConsumers(PREFETCH, handle, log);
 const broker = await connectBroker({ url: config.amqpUrl, log, onConnection: consumers.onConnection });
 // The heartbeat starts after the first successful setup and is touched by the relay loop only, also while the broker is
 // away. The reconciler and clean-up must not touch it: they would keep a worker with a stuck relay looking healthy.
-const heartbeat = startHeartbeat(HEARTBEAT_FILE);
+const heartbeat = startHeartbeat(HEARTBEAT_FILE, log);
 
 const relay = startRelay({
   outbox,

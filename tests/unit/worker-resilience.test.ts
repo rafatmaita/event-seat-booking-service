@@ -1,5 +1,8 @@
 import { startRelay } from '@booking/messaging';
-import { startLoop } from '@booking/worker';
+import { startHeartbeat, startLoop } from '@booking/worker';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -57,4 +60,31 @@ it('any other failure of a round is an error, and the loop goes on', async () =>
   const lines = await failOnce(new Error('a bug'));
   expect(lines.length).toBeGreaterThan(1);
   expect(new Set(lines.map((line) => line.level))).toEqual(new Set(['error']));
+});
+
+it('a deadlock is an error, although it is temporary, and the loop goes on', async () => {
+  const lines = await failOnce(Object.assign(new Error('deadlock detected'), { code: '40P01' }));
+  expect(lines.length).toBeGreaterThan(1);
+  expect(new Set(lines.map((line) => line.level))).toEqual(new Set(['error']));
+});
+
+it('a heartbeat file that cannot be written is logged once, and again only when that changes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'heartbeat-'));
+  const lines: string[] = [];
+  const log = {
+    info: (_fields: object, message: string) => lines.push(`info: ${message}`),
+    error: (_fields: object, message: string) => lines.push(`error: ${message}`),
+  };
+  try {
+    const { beat } = startHeartbeat(join(dir, 'missing-directory', 'beat'), log);
+    for (let round = 0; round < 20; round++) expect(() => beat()).not.toThrow();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^error: /);
+
+    const working = startHeartbeat(join(dir, 'beat'), log);
+    working.beat();
+    expect(lines).toHaveLength(1); // a file that never failed says nothing
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });
