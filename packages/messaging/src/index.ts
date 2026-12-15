@@ -1,7 +1,7 @@
 export { parseEnvelope } from './envelope.js';
-export { connectBroker, withHeartbeat, CONFIRM_TIMEOUT_MS, HEARTBEAT_SECONDS } from './broker.js';
+export { connectBroker, withHeartbeat, CONFIRM_TIMEOUT_MS, CONNECT_TIMEOUT_MS, HEARTBEAT_SECONDS } from './broker.js';
 export type { Broker, BrokerLog, BrokerOptions } from './broker.js';
-export { relayOnce, startRelay } from './relay.js';
+export { PublishReturnedError, relayOnce, startRelay } from './relay.js';
 export type { Loop, Publisher, RelayOptions } from './relay.js';
 export { describeError } from './safe-error.js';
 export {

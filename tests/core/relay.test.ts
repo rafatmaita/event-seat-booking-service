@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ClaimedWork, WorkEnvelope } from '@booking/contracts';
 import { createDatabase, createOutbox } from '@booking/database';
-import { relayOnce } from '@booking/messaging';
+import { PublishReturnedError, relayOnce } from '@booking/messaging';
 import type { Publisher } from '@booking/messaging';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestEvent, dropTestEvent, rows } from '../support/db.js';
@@ -141,6 +141,21 @@ describe('relayOnce', () => {
     ]);
     expect(await relayOnce(outbox, confirmed)).toBeGreaterThanOrEqual(2);
     expect(await rows('SELECT 1 FROM outbox WHERE event_id = $1 AND published_at IS NULL', [eventId])).toEqual([]);
+  });
+});
+
+describe('relayOnce failure reports', () => {
+  it('reports a returned publish with its message id and type', async () => {
+    await cleanSlate();
+    await insertWork(2);
+    const reported: unknown[] = [];
+    await relayOnce(outbox, returned, (error) => reported.push(error));
+    const mineReported = reported.filter(
+      (error): error is PublishReturnedError => error instanceof PublishReturnedError,
+    );
+    expect(mineReported.length).toBeGreaterThanOrEqual(2);
+    expect(mineReported[0]).toMatchObject({ type: 'waitlist.allocate' });
+    expect(mineReported[0]?.messageId).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
 

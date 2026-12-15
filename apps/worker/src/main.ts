@@ -1,6 +1,6 @@
 import { loadWorkerConfig, loggerOptions } from '@booking/config';
 import { createDatabase, createOutbox, isDeadlockError, isTemporaryDatabaseError } from '@booking/database';
-import { connectBroker, describeError, startRelay } from '@booking/messaging';
+import { PublishReturnedError, connectBroker, describeError, startRelay } from '@booking/messaging';
 import { pino } from 'pino';
 import { HEARTBEAT_FILE, startHeartbeat } from './heartbeat.js';
 
@@ -24,10 +24,17 @@ const relay = startRelay({
   brokerReady: broker.ready,
   beat: heartbeat.beat,
   onError: (error) => {
-    // A deadlock cannot happen by design (SPEC section 4.1), so it is loud; other temporary failures are not bugs.
-    if (isDeadlockError(error)) log.error(describeError(error), 'relay hit a deadlock');
-    else if (isTemporaryDatabaseError(error)) log.warn(describeError(error), 'relay round failed, will retry');
-    else log.error(describeError(error), 'relay round failed');
+    if (error instanceof PublishReturnedError) {
+      // Nobody could route the message: a queue or binding is missing. It is retried, but someone must look.
+      log.error({ messageId: error.messageId, type: error.type }, 'publish returned: no queue is bound for it');
+    } else if (isDeadlockError(error)) {
+      // A deadlock cannot happen by design (SPEC section 4.1), so it is loud; other temporary failures are not bugs.
+      log.error(describeError(error), 'relay hit a deadlock');
+    } else if (isTemporaryDatabaseError(error)) {
+      log.warn(describeError(error), 'relay round failed, will retry');
+    } else {
+      log.error(describeError(error), 'relay round failed');
+    }
   },
 });
 

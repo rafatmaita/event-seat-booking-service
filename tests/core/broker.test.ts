@@ -1,0 +1,103 @@
+import { randomUUID } from 'node:crypto';
+import net from 'node:net';
+import type { AddressInfo } from 'node:net';
+import type { WorkEnvelope } from '@booking/contracts';
+import { COMMANDS_EXCHANGE, WORK_QUEUES, connectBroker, declareTopology } from '@booking/messaging';
+import type { Broker, BrokerLog } from '@booking/messaging';
+import { connect } from 'amqplib';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { env } from '../support/env.js';
+import { killWorkers, startWorkers } from '../support/workers.js';
+
+// Live workers would publish the same queues and re-create the topology, so they stay stopped for this file.
+beforeAll(() => killWorkers());
+afterAll(async () => {
+  const model = await connect(env.amqpUrl);
+  const channel = await model.createConfirmChannel();
+  await declareTopology(channel);
+  await model.close();
+  await startWorkers();
+});
+
+const lines: { level: string; fields: object; message: string }[] = [];
+const log: BrokerLog = {
+  info: (fields, message) => lines.push({ level: 'info', fields, message }),
+  warn: (fields, message) => lines.push({ level: 'warn', fields, message }),
+  error: (fields, message) => lines.push({ level: 'error', fields, message }),
+};
+
+const envelope = (): WorkEnvelope => ({
+  messageId: randomUUID(),
+  type: 'waitlist.allocate',
+  schemaVersion: 1,
+  eventId: randomUUID(),
+  correlationId: null,
+  payload: { section: 'A' },
+  createdAt: new Date().toISOString(),
+});
+
+async function until(condition: () => boolean | Promise<boolean>, what: string, timeoutMs = 15_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await condition())) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+describe('connectBroker', () => {
+  it('gives up on a broker that accepts the TCP connection but never answers, and tries again', async () => {
+    const [host, port] = [new URL(env.amqpUrl).hostname, Number(new URL(env.amqpUrl).port)];
+    let accepted = 0;
+    const server = net.createServer((socket) => {
+      accepted++;
+      // The first connection stays silent, like a frozen broker; later ones go to the real broker.
+      if (accepted === 1) return;
+      const upstream = net.connect(port, host);
+      socket.pipe(upstream).pipe(socket);
+      socket.on('error', () => upstream.destroy());
+      upstream.on('error', () => socket.destroy());
+      socket.on('close', () => upstream.destroy());
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const proxyPort = (server.address() as AddressInfo).port;
+    const url = new URL(env.amqpUrl);
+    url.hostname = '127.0.0.1';
+    url.port = String(proxyPort);
+
+    let broker: Broker | undefined;
+    try {
+      broker = await Promise.race([
+        connectBroker({ url: url.toString(), log, connectTimeoutMs: 300 }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('still waiting after the first, silent connection')), 8000),
+        ),
+      ]);
+      expect(accepted).toBeGreaterThanOrEqual(2);
+      expect(broker.ready()).toBe(true);
+    } finally {
+      await broker?.close();
+      server.close();
+    }
+  });
+
+  it('reports a returned publish and publishes again after the queue binding was deleted', async () => {
+    const broker = await connectBroker({ url: env.amqpUrl, log });
+    const admin = await connect(env.amqpUrl);
+    const channel = await admin.createChannel();
+    try {
+      await until(() => broker.ready(), 'the publisher channel');
+      expect(await broker.publisher.publish(envelope())).toBe('confirmed');
+      await channel.unbindQueue(WORK_QUEUES['waitlist.allocate'], COMMANDS_EXCHANGE, 'waitlist.allocate');
+      expect(await broker.publisher.publish(envelope())).toBe('returned');
+      // The return reopens the publisher channel, which declares the topology again.
+      await until(async () => {
+        if (!broker.ready()) return false;
+        return (await broker.publisher.publish(envelope()).catch(() => 'failed')) === 'confirmed';
+      }, 'publishing to work again');
+      expect(lines.some((line) => line.level === 'warn' && line.message.includes('returned'))).toBe(true);
+    } finally {
+      await admin.close();
+      await broker.close();
+    }
+  });
+});

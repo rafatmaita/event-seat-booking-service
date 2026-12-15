@@ -8,8 +8,19 @@ export interface Publisher {
 
 const BATCH = 50;
 
+/** The broker accepted a message but no queue is bound for it, so it was dropped. Left due, it is tried again. */
+export class PublishReturnedError extends Error {
+  constructor(
+    readonly messageId: string,
+    readonly type: string,
+  ) {
+    super('the broker returned the message: no queue is bound for it');
+    this.name = 'PublishReturnedError';
+  }
+}
+
 /**
- * Claims due work, publishes it and marks what the broker confirmed. A returned or failed message is left alone:
+ * Claims due work, publishes it and marks what the broker confirmed. A returned or failed message is reported through `onPublishFailure` and left alone:
  * its lease runs out and it is claimed again. Returns how many were marked published.
  */
 export async function relayOnce(
@@ -23,6 +34,8 @@ export async function relayOnce(
   for (const [index, work] of claimed.entries()) {
     const outcome = outcomes[index];
     if (outcome?.status === 'rejected') onPublishFailure(outcome.reason);
+    if (outcome?.status === 'fulfilled' && outcome.value === 'returned')
+      onPublishFailure(new PublishReturnedError(work.envelope.messageId, work.envelope.type));
     if (outcome?.status === 'fulfilled' && outcome.value === 'confirmed' && (await outbox.markPublished(work)))
       marked++;
   }

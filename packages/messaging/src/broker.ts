@@ -9,6 +9,7 @@ import { COMMANDS_EXCHANGE, declareTopology } from './topology.js';
 export const CONFIRM_TIMEOUT_MS = 5000;
 export const HEARTBEAT_SECONDS = 15;
 const REOPEN_DELAY_MS = 1000;
+export const CONNECT_TIMEOUT_MS = 10_000;
 
 /** The few logger methods used here, so this package needs no logging library. */
 export interface BrokerLog {
@@ -20,6 +21,8 @@ export interface BrokerLog {
 export interface BrokerOptions {
   url: string;
   log: BrokerLog;
+  /** Limit for the TCP connect and the AMQP handshake of one attempt; a longer one fails and is retried. */
+  connectTimeoutMs?: number;
   /** Runs after the topology exists, on the first connection and after every reconnect (E02 starts consumers here). */
   onConnection?: (connection: ChannelModel) => Promise<void>;
 }
@@ -44,7 +47,7 @@ export function withHeartbeat(url: string): string {
  * the topology and the channel. Resolves after the first successful setup.
  */
 export async function connectBroker(options: BrokerOptions): Promise<Broker> {
-  const { url, log, onConnection } = options;
+  const { url, log, onConnection, connectTimeoutMs = CONNECT_TIMEOUT_MS } = options;
   let channel: ConfirmChannel | null = null;
   let current: ChannelModel | null = null;
   let closing = false;
@@ -83,6 +86,14 @@ export async function connectBroker(options: BrokerOptions): Promise<Broker> {
     }
   };
 
+  const repairTopology = (suspect: ConfirmChannel): void => {
+    if (channel !== suspect) return;
+    log.warn({}, 'a publish was returned, reopening the publisher channel to redeclare the topology');
+    suspect.close().catch(() => {
+      // Already closing: the close handler takes it from here.
+    });
+  };
+
   const setup = async (model: ChannelModel): Promise<void> => {
     current = model;
     channel = null;
@@ -90,7 +101,10 @@ export async function connectBroker(options: BrokerOptions): Promise<Broker> {
     await onConnection?.(model);
   };
 
+  // The socket timeout bounds connect and handshake (AMQP heartbeats only start once the connection is tuned) and
+  // amqplib switches it off when the connection is open. Without it a silent broker would hang an attempt for ever.
   const connection = await connect(withHeartbeat(url), {
+    timeout: connectTimeoutMs,
     recovery: {
       waitForConnect: false,
       initialDelay: 200,
@@ -136,7 +150,12 @@ export async function connectBroker(options: BrokerOptions): Promise<Broker> {
           // The broker sends basic.return before the confirm, so by now we know whether it was routed.
           const wasReturned = returned.delete(envelope.messageId);
           if (error) reject(error instanceof Error ? error : new Error('the broker did not confirm'));
-          else resolve(wasReturned ? 'returned' : 'confirmed');
+          else {
+            // A return does not close the channel, so the topology would never be declared again: a deleted queue or
+            // binding would swallow every message for ever. Closing the channel runs the reopen path, which redeclares it.
+            if (wasReturned) repairTopology(active);
+            resolve(wasReturned ? 'returned' : 'confirmed');
+          }
         },
       );
     });
