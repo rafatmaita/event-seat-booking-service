@@ -8,6 +8,7 @@ import { ErrorFilter } from './http/error.filter.js';
 import { DatabaseModule } from './database/database.module.js';
 import { EventsModule } from './events/events.module.js';
 import { HoldsModule } from './holds/holds.module.js';
+import { MeModule } from './me/me.module.js';
 import { requestIdOf } from './http/request-context.js';
 import { RedisModule } from './redis/redis.module.js';
 
@@ -24,6 +25,7 @@ import { RedisModule } from './redis/redis.module.js';
     DatabaseModule,
     EventsModule,
     HoldsModule,
+    MeModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: ErrorFilter }],

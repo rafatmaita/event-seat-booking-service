@@ -386,7 +386,7 @@ The lookup runs first without a lock (step 2 of SPEC §7.3) and again inside `ru
 
 ### D04: Confirm, cancel and the user's own view
 
-**Priority** P0 · **Depends on** D03 · **Covers** R5, R6, R9 (confirm) · **Status:** planned
+**Priority** P0 · **Depends on** D03 · **Covers** R5, R6, R9 (confirm) · **Status:** tested
 
 **Files**
 - Create: `packages/booking-core/src/use-cases/{confirm-hold,cancel-hold}.ts`, `packages/database/src/queries/me.ts`, `apps/api/src/me/me.controller.ts`
@@ -407,18 +407,18 @@ readHold(locked: LockedEvent, holdId: string): Promise<{ holdId: string; userId:
 bookHold(locked: LockedEvent, holdId: string): Promise<{ bookingId: string; seatIds: string[] }>;
 ```
 
-- [ ] Write `tests/core/deadline.test.ts`, calling `confirmLockedHold` with a chosen `now` and rolling back each time:
+- [x] Write `tests/core/deadline.test.ts`, calling `confirmLockedHold` with a chosen `now` and rolling back each time:
   - `one microsecond before the deadline succeeds`; `exactly at the deadline is HOLD_EXPIRED`; `one microsecond after is HOLD_EXPIRED`. PostgreSQL computes the three times from `expires_at`.
   - `confirming reconsiders the owner where they still wait`: the owner holds `A-1-1` and waits in C; after confirm there is one allocation item, for C, with the hold as cause.
-- [ ] Write `tests/integration/me.test.ts`:
+- [x] Write `tests/integration/me.test.ts`:
   - `an overdue hold is neither active nor mine`: hold the event lock, `expireIn(holdId, 0)`; `GET /me` has `activeHold: null` and the seat map shows `held`.
   - `confirm with a key used for a hold is 422`: code `IDEMPOTENCY_KEY_REUSED`; the hold stays active.
   - `with active holds in two events, /me returns the newest` (SPEC §6).
-- [ ] Run `npm run test:core -- deadline` and `npm run test:integration -- me.test`. Expected: both fail.
-- [ ] Implement. `tx.bookHold` writes in this order: hold, booking, `booking_seats`, seats. Confirm then completes the expiry work and, because a hold has ended, writes an allocation item for every section in `findWaitingSections` with the hold as cause (SPEC §4.3 "Recheck"). Confirm passes `undefined` as the body to `fingerprint`, because the endpoint takes none. `getMe` is one SQL statement, so its three parts agree with each other. A malformed UUID is 404 and never reaches PostgreSQL.
-- [ ] `UP`, then run both new files, `holds-api` and `schema`. Expected: all pass except `holds-api` › `names sent as latin1 bytes stay different people`, which needs the waitlist endpoint (F01).
-- [ ] Run `npm run test:integration -- t5-idempotency`. Expected: only `decision D3` and `share one rate limit slot` still fail, because there is no limiter yet.
-- [ ] Commit: `feat: confirm and cancel holds at the database deadline`
+- [x] Run `npm run test:core -- deadline` and `npm run test:integration -- me.test`. Expected: both fail.
+- [x] Implement. `tx.bookHold` writes in this order: hold, booking, `booking_seats`, seats. Confirm then completes the expiry work and, because a hold has ended, writes an allocation item for every section in `findWaitingSections` with the hold as cause (SPEC §4.3 "Recheck"). Confirm passes `undefined` as the body to `fingerprint`, because the endpoint takes none. `getMe` is one SQL statement, so its three parts agree with each other. A malformed UUID is 404 and never reaches PostgreSQL.
+- [x] `UP`, then run both new files, `holds-api` and `schema`. Expected: all pass except `holds-api` › `names sent as latin1 bytes stay different people`, which needs the waitlist endpoint (F01).
+- [x] Run `npm run test:integration -- t5-idempotency`. Expected: only `decision D3` and `share one rate limit slot` still fail, because there is no limiter yet.
+- [x] Commit: `feat: confirm and cancel holds at the database deadline`
 
 ### G01: Shared rate limiter (T4, T5)
 

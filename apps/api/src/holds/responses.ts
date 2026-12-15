@@ -1,5 +1,5 @@
 import type { HoldView, Result, StoredResponse } from '@booking/booking-core';
-import type { ErrorCode, HoldResponse } from '@booking/contracts';
+import type { ConfirmResponse, ErrorCode, HoldResponse } from '@booking/contracts';
 import { errorBody } from '../http/api-error.js';
 
 const STATUS: Record<ErrorCode, number> = {
@@ -40,4 +40,12 @@ const toMilliseconds = (time: string): string => time.replace(/(\.\d{3})\d*Z$/, 
 export const holdCreated = (hold: HoldView): { status: number; body: HoldResponse } => ({
   status: 201,
   body: { holdId: hold.holdId, seatIds: hold.seatIds, status: 'active', expiresAt: toMilliseconds(hold.expiresAt) },
+});
+
+export const holdConfirmed = (booking: {
+  bookingId: string;
+  seatIds: string[];
+}): { status: number; body: ConfirmResponse } => ({
+  status: 200,
+  body: booking,
 });
