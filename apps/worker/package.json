@@ -19,6 +19,7 @@
     "@booking/config": "workspace:*",
     "@booking/contracts": "workspace:*",
     "@booking/database": "workspace:*",
-    "@booking/messaging": "workspace:*"
+    "@booking/messaging": "workspace:*",
+    "pino": "10.4.0"
   }
 }

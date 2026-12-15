@@ -24,3 +24,4 @@ Near misses, caught by checking first:
 - npm's `latest` tag for `prisma` is a release candidate (8.0.0-rc.43). Installing without a pin would have used it.
 - TypeScript `latest` (7.0.2) is outside the range that `@nestjs/swagger`, `ts-jest` and `typescript-eslint` accept.
 - NestJS 12 is ESM-only and fails under a default Jest setup.
+| 15 | B02 | The Redis provider asked for the config provider, which was declared in the root module. Nest does not share providers between modules unless they are exported or global. | Both API containers exited at start and `docker compose up --wait` reported them unhealthy; the container log named the missing dependency. | The stack would not start, and the cost was a full image rebuild per attempt. | The config is a plain module-level constant that factories import, with no injection token. |

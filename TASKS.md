@@ -203,7 +203,7 @@ Variable names and defaults: [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) §
 
 ### B02: One-command stack with health and identity
 
-**Priority** P0 · **Depends on** B01 · **Covers** SPEC §6 (identity, headers, `/health`), §9; R10 (two workers) · **Status:** planned
+**Priority** P0 · **Depends on** B01 · **Covers** SPEC §6 (identity, headers, `/health`), §9; R10 (two workers) · **Status:** tested
 
 **Files**
 - Create: `compose.yaml`, `infrastructure/docker/app.Dockerfile`, `infrastructure/nginx/nginx.conf`
@@ -225,14 +225,14 @@ Start order, health checks, networks, volumes, Nginx rules and shutdown follow [
 - `UP` recreates the API containers after every code change, and Nginx looks their addresses up only when it starts. The gateway therefore depends on both APIs with `condition: service_healthy` and `restart: true`.
 - `/health` uses its own `pg` pool of one connection until D01 replaces it.
 
-- [ ] Run `npm run test:integration -- holds-api`. Expected: stops with `Services are not ready`.
-- [ ] Write the Dockerfile (multi-stage, frozen lockfile, non-root, one image for API, worker and migrations) and `compose.yaml` with every service except `web` and `migrate`. Health checks on all services; named volumes, with the PostgreSQL volume at `/var/lib/postgresql`.
-- [ ] Implement `/health`, the identity check, the error filter and the headers from SPEC §6. The identity check is middleware, so it also covers paths that have no route yet; it skips `/health`, and `/docs` from G02 on.
-- [ ] Run `UP`, then `docker compose ps`. Expected: exit 0; two APIs, two workers, gateway, PostgreSQL, Redis and RabbitMQ all healthy.
-- [ ] Run `for i in 1 2 3 4; do curl -si localhost:8080/health | grep -i x-instance-id; done`. Expected: two instance ids, alternating.
-- [ ] Recreate both APIs without naming them: `LOG_LEVEL=debug docker compose up -d --wait`. Expected: `docker inspect -f '{{.State.StartedAt}}'` shows that the gateway restarted too, and the loop still shows two instances and no 503. Naming `api-1 api-2` would leave the gateway alone, with old addresses; then it needs `docker compose restart gateway`.
-- [ ] Run `curl -s -o /dev/null -w '%{http_code}' localhost:8080/me`. Expected: `400`, because the user header is missing.
-- [ ] Commit: `feat: start the API, workers, gateway and data services with one command`
+- [x] Run `npm run test:integration -- holds-api`. Expected: stops with `Services are not ready`.
+- [x] Write the Dockerfile (multi-stage, frozen lockfile, non-root, one image for API, worker and migrations) and `compose.yaml` with every service except `web` and `migrate`. Health checks on all services; named volumes, with the PostgreSQL volume at `/var/lib/postgresql`.
+- [x] Implement `/health`, the identity check, the error filter and the headers from SPEC §6. The identity check is middleware, so it also covers paths that have no route yet; it skips `/health`, and `/docs` from G02 on.
+- [x] Run `UP`, then `docker compose ps`. Expected: exit 0; two APIs, two workers, gateway, PostgreSQL, Redis and RabbitMQ all healthy.
+- [x] Run `for i in 1 2 3 4; do curl -si localhost:8080/health | grep -i x-instance-id; done`. Expected: two instance ids, alternating.
+- [x] Recreate both APIs without naming them: `LOG_LEVEL=debug docker compose up -d --wait`. Expected: `docker inspect -f '{{.State.StartedAt}}'` shows that the gateway restarted too, and the loop still shows two instances and no 503. Naming `api-1 api-2` would leave the gateway alone, with old addresses; then it needs `docker compose restart gateway`.
+- [x] Run `curl -s -o /dev/null -w '%{http_code}' localhost:8080/me`. Expected: `400`, because the user header is missing.
+- [x] Commit: `feat: start the API, workers, gateway and data services with one command`
 
 ---
 
