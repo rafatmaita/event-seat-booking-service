@@ -1,0 +1,13 @@
+.git
+.superpowers
+node_modules
+**/node_modules
+**/dist
+.next
+coverage
+evidence
+playwright-report
+test-results
+.env
+*.log
+.DS_Store

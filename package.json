@@ -1,0 +1,43 @@
+{
+  "name": "event-seat-booking-service",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b && tsc -p tests/tsconfig.json",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "format": "prettier --write .",
+    "test:unit": "vitest run --project unit",
+    "test:core": "npm run build && vitest run --project core --passWithNoTests",
+    "test:integration": "vitest run --project integration",
+    "test:resilience": "vitest run --config vitest.resilience.config.ts --passWithNoTests",
+    "test:e2e": "playwright test",
+    "test": "npm run build && vitest run --project unit --project core --project integration --passWithNoTests",
+    "load": "node tests/load/run.ts"
+  },
+  "devDependencies": {
+    "@booking/api": "workspace:*",
+    "@booking/booking-core": "workspace:*",
+    "@booking/config": "workspace:*",
+    "@booking/contracts": "workspace:*",
+    "@booking/database": "workspace:*",
+    "@booking/messaging": "workspace:*",
+    "@booking/worker": "workspace:*",
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "amqplib": "2.4.4",
+    "eslint": "10.17.0",
+    "pg": "8.23.1",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

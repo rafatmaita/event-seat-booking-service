@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/contracts" },
+    { "path": "packages/config" },
+    { "path": "packages/booking-core" },
+    { "path": "packages/database" },
+    { "path": "packages/messaging" },
+    { "path": "apps/api" },
+    { "path": "apps/worker" }
+  ]
+}
