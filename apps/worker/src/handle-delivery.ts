@@ -1,6 +1,6 @@
 import type { InTransaction } from '@booking/booking-core';
 import type { OutboxPort } from '@booking/contracts';
-import { describeError, parseEnvelope } from '@booking/messaging';
+import { describeError, parseEnvelope, workLogFields } from '@booking/messaging';
 import type { Verdict } from '@booking/messaging';
 import type { WorkHandlers } from './handlers.js';
 
@@ -28,7 +28,7 @@ export async function handleDelivery(
     const locked = await tx.lockEvent(work.eventId);
     const state = locked ? await tx.lockWork(locked, messageId) : 'missing';
     if (!locked || state === 'missing') {
-      log?.warn({ messageId, type }, 'work not found, it was finished and cleaned up or its event is gone');
+      log?.warn(workLogFields(work), 'work not found, it was finished and cleaned up or its event is gone');
       return 'ack';
     }
     if (state === 'completed') return 'ack';
@@ -50,7 +50,7 @@ export function recordingFailures(
     } catch (error) {
       const { errorClass } = describeError(error);
       const work = parseEnvelope(content);
-      log.error({ messageId: work?.messageId, type: work?.type, errorClass }, 'work failed, it will be retried');
+      log.error({ ...workLogFields(work), errorClass }, 'work failed, it will be retried');
       if (work) {
         await outbox.recordFailure(work.messageId, errorClass).catch((failure: unknown) => {
           log.error(describeError(failure), 'could not record the failure on the outbox row');

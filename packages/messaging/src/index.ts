@@ -3,6 +3,7 @@ export { connectBroker, withHeartbeat, CONFIRM_TIMEOUT_MS, CONNECT_TIMEOUT_MS, H
 export type { Broker, BrokerLog, BrokerOptions } from './broker.js';
 export { PublishReturnedError, relayOnce, startRelay } from './relay.js';
 export type { Loop, Publisher, RelayOptions } from './relay.js';
+export { workLogFields } from './logging.js';
 export { describeError } from './safe-error.js';
 export {
   COMMANDS_EXCHANGE,

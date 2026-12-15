@@ -10,7 +10,8 @@ import { ApiError } from '../http/api-error.js';
 import { HoldRateLimiter, RateLimiterUnavailable } from '../rate-limit/hold-rate-limiter.js';
 import { Context } from '../http/request-context.js';
 import type { RequestContext } from '../http/request-context.js';
-import { holdConfirmed, holdCreated, toResponse } from './responses.js';
+import { sendStored, toResponse } from '../http/to-response.js';
+import { holdConfirmed, holdCreated } from './responses.js';
 
 const INVALID_SEATS = 'seatIds must list 1 to 6 different valid seat ids';
 
@@ -102,8 +103,7 @@ export class HoldsController {
     const stored = await this.inTransaction(async (tx) =>
       toResponse(await cancelHold(tx, { holdId, userId, correlationId: requestId }), () => ({ status: 204, body: '' })),
     );
-    if (stored.status === 204) res.status(204).end();
-    else send(res, stored);
+    sendStored(res, stored);
   }
 }
 
@@ -111,5 +111,5 @@ function send(res: Response, answer: StoredResponse | 'key-reused'): void {
   if (answer === 'key-reused') {
     throw new ApiError(422, 'IDEMPOTENCY_KEY_REUSED', 'This Idempotency-Key was used with a different request');
   }
-  res.status(answer.status).type('application/json').send(answer.body);
+  sendStored(res, answer);
 }
