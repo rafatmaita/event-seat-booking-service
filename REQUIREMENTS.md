@@ -153,7 +153,7 @@ Test links use short names: files in [tests/integration/](tests/integration/) an
 | Q11 | Input validation, parameterized SQL, request size limit, no secrets in the repository | B§11.1 | Owner | SPEC §6 | Review; part of the 400 tests in `holds-api` and `waitlist` | test written, not run against the app |
 | Q12 | Performance targets stated as targets, with measurement plan | B§10 | Owner | [docs/PERFORMANCE_STRATEGY.md](docs/PERFORMANCE_STRATEGY.md) | Load run (not written) | planned |
 
-## 11. Decisions awaiting the owner
+## 11. Decisions approved by the owner
 
 | ID | Decision | Source | Priority | Where specified | Check | Status |
 |---|---|---|---|---|---|---|

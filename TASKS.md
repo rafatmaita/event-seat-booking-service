@@ -145,7 +145,7 @@ A missing stack stops integration tests with `Services are not ready`. That is n
 
 ### B01: Workspace, strict TypeScript and shared input rules
 
-**Priority** P0 · **Depends on** A02 · **Covers** R7, R9 (pure parts) · **Status:** planned
+**Priority** P0 · **Depends on** A02 · **Covers** R7, R9 (pure parts) · **Status:** tested
 
 **Files**
 - Create: `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `tsconfig.base.json`, `tsconfig.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`, `.dockerignore`, `.env.example`
@@ -187,19 +187,19 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig;
 ```
 Variable names and defaults: [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) §3. `ApiConfig` is `{ port, instanceId, databaseUrl, redisUrl, databasePoolSize, logLevel }`; `WorkerConfig` is `{ instanceId, databaseUrl, amqpUrl, databasePoolSize, prefetch, logLevel }`.
 
-- [ ] Create the workspace files and the scripts from [Commands](#commands). The root dev dependencies include `vitest`, `pg` and `amqplib`, because `tests/support` and T3 import them, and `@booking/*` as `workspace:*`. The Vitest project `core` covers `tests/core/**/*.test.ts` without the gateway check. `vitest.resilience.config.ts` covers `tests/resilience/**/*.test.ts` with the settings of `integration`. Both run files one at a time.
-- [ ] Put the existing files under `tests/` and all `*.md` files in `.prettierignore`, and turn off `@typescript-eslint/no-explicit-any` for `tests/**` only. Do not reformat the existing tests.
-- [ ] All pnpm settings go in `pnpm-workspace.yaml`. If the install stops with `ERR_PNPM_IGNORED_BUILDS`, list each named package there under `allowBuilds` as true or false. Expected: `npx pnpm@12.29.0 install --frozen-lockfile` exits 0.
-- [ ] Run `npm run test:unit`. Expected: both existing files fail because the modules do not exist.
-- [ ] Write `tests/unit/contracts.test.ts`:
+- [x] Create the workspace files and the scripts from [Commands](#commands). The root dev dependencies include `vitest`, `pg` and `amqplib`, because `tests/support` and T3 import them, and `@booking/*` as `workspace:*`. The Vitest project `core` covers `tests/core/**/*.test.ts` without the gateway check. `vitest.resilience.config.ts` covers `tests/resilience/**/*.test.ts` with the settings of `integration`. Both run files one at a time.
+- [x] Put the existing files under `tests/` and all `*.md` files in `.prettierignore`, and turn off `@typescript-eslint/no-explicit-any` for `tests/**` only. Do not reformat the existing tests.
+- [x] All pnpm settings go in `pnpm-workspace.yaml`. If the install stops with `ERR_PNPM_IGNORED_BUILDS`, list each named package there under `allowBuilds` as true or false. Expected: `npx pnpm@12.29.0 install --frozen-lockfile` exits 0.
+- [x] Run `npm run test:unit`. Expected: both existing files fail because the modules do not exist.
+- [x] Write `tests/unit/contracts.test.ts`:
   - `compareSeatIds sorts numerically`: `['B-1-1', 'A-10-1', 'A-2-10', 'A-2-9']` sorts to `['A-2-9', 'A-2-10', 'A-10-1', 'B-1-1']`.
   - `parseHoldBody sorts valid seats and refuses the rest`: `{ seatIds: ['A-2-1', 'A-1-1'] }` gives `['A-1-1', 'A-2-1']`; `null` for `null`, `[]`, seven seats, a duplicate, `A-0-1`, `A-11-1`, `A-01-1`, `a-1-1`, `[1]`.
   - `isValidIdempotencyKey accepts 1 to 255 printable ASCII characters`: true for `'k'` and 255 × `'k'`; false for `''`, 256 × `'k'`, `'a\tb'`, `'é'`.
   - `parseUserId counts an emoji as one character`: 50 × `😀`, sent as Node receives it, returns the name; 51 returns `null`.
-- [ ] Write `tests/unit/forbidden-code.test.ts`, which reads every `.ts` and `.sql` file under `apps/*/src`, `packages/*/src` and `packages/database/prisma`, and asserts that none matches `/(?<!\.)\bnow\(\)/i`, `/current_timestamp/i` or `/\.nack\(/`.
-- [ ] Implement `contracts`, `allocation.ts`, `fingerprint.ts` and `config`. Allocation policy: SPEC §4.3 "Allocate". Name decoding: SPEC §6 "Identity"; count code points, not `.length`. `fingerprint` writes object keys in sorted order and sorts `seatIds` only when it is an array of strings.
-- [ ] Run `npm run test:unit && npm run typecheck && npm run lint && npm run format:check`. Expected: exit 0; the 12 existing unit tests and the new ones pass.
-- [ ] Commit: `feat: add workspace, shared contracts and pure booking rules`
+- [x] Write `tests/unit/forbidden-code.test.ts`, which reads every `.ts` and `.sql` file under `apps/*/src`, `packages/*/src` and `packages/database/prisma`, and asserts that none matches `/(?<!\.)\bnow\(\)/i`, `/current_timestamp/i` or `/\.nack\(/`.
+- [x] Implement `contracts`, `allocation.ts`, `fingerprint.ts` and `config`. Allocation policy: SPEC §4.3 "Allocate". Name decoding: SPEC §6 "Identity"; count code points, not `.length`. `fingerprint` writes object keys in sorted order and sorts `seatIds` only when it is an array of strings.
+- [x] Run `npm run test:unit && npm run typecheck && npm run lint && npm run format:check`. Expected: exit 0; the 12 existing unit tests and the new ones pass.
+- [x] Commit: `feat: add workspace, shared contracts and pure booking rules`
 
 ### B02: One-command stack with health and identity
 

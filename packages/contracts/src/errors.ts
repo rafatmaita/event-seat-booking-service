@@ -1,0 +1,19 @@
+/** Every error code of SPEC section 6. */
+export const ERROR_CODES = [
+  'INVALID_REQUEST',
+  'EVENT_NOT_FOUND',
+  'HOLD_NOT_FOUND',
+  'WAITLIST_ENTRY_NOT_FOUND',
+  'SEAT_UNAVAILABLE',
+  'ACTIVE_HOLD_EXISTS',
+  'HOLD_EXPIRED',
+  'HOLD_NOT_ACTIVE',
+  'ALREADY_ON_WAITLIST',
+  'IDEMPOTENCY_KEY_REUSED',
+  'PAYLOAD_TOO_LARGE',
+  'RATE_LIMITED',
+  'INTERNAL_ERROR',
+  'SERVICE_UNAVAILABLE',
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
