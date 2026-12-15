@@ -1,6 +1,6 @@
 # Architecture
 
-Status: design only. No application code exists. Names, numbers, states and rules are defined in [SPEC.md](../SPEC.md) and are not repeated here; this file shows how the parts fit. Decisions D1 to D5 ([SPEC section 2](../SPEC.md#2-decisions-that-need-the-owners-approval)) were approved as recommended on 2026-12-15, and every document in `docs/` assumes them.
+Status: design, partly built. The API, the booking core and the database layer exist; the messaging, worker consumers and web page are still being built (see [TASKS.md](../TASKS.md) for the state of each task). Names, numbers, states and rules are defined in [SPEC.md](../SPEC.md) and are not repeated here; this file shows how the parts fit. Decisions D1 to D5 ([SPEC section 2](../SPEC.md#2-decisions-that-need-the-owners-approval)) were approved as recommended on 2026-12-15, and every document in `docs/` assumes them.
 
 Style: a modular monolith. Booking, hold and waitlist change together in one transaction, so they are not split into services. The API and the worker are two runtimes of the same code base ([SPEC section 12](../SPEC.md#12-approaches-considered)).
 

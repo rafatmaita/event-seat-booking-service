@@ -20,11 +20,13 @@ const ADAPTER_TEMPORARY_KINDS = new Set([
 const NETWORK_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'EAI_AGAIN']);
 
 // After PostgreSQL ends a session (for instance on idle_in_transaction_session_timeout), `pg` fails the next query
-// with an error that has no code at all, only one of these messages.
+// with an error that has no code at all, only one of these messages. Used only when there is no code: an error with
+// a code (22P02, say) can quote any text in its message, and is not temporary because of it.
 const LOST_CONNECTION_MESSAGE =
   /Client has encountered a connection error and is not queryable|Connection terminated|timeout exceeded when trying to connect/;
 
 const MAX_CAUSE_DEPTH = 5;
+const DEADLOCK = '40P01';
 
 /** True when the same request may work a moment later: a timeout, a missing or lost connection, a stopping server. */
 export function isTemporaryDatabaseError(error: unknown): boolean {
@@ -36,8 +38,24 @@ export function isTemporaryDatabaseError(error: unknown): boolean {
   return false;
 }
 
+/** A deadlock (40P01) is still temporary, but the design says it cannot happen, so callers log it as an error. */
+export function isDeadlockError(error: unknown): boolean {
+  let current = error;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current instanceof Error; depth++) {
+    if (
+      stringProperty(current, 'code') === DEADLOCK ||
+      stringProperty(adapterErrorCause(current), 'code') === DEADLOCK
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
+
 function isTemporaryHere(error: Error): boolean {
   const code = stringProperty(error, 'code');
+  if (code === undefined && LOST_CONNECTION_MESSAGE.test(error.message)) return true;
   if (code !== undefined && (PRISMA_TEMPORARY.has(code) || NETWORK_CODES.has(code) || SQLSTATE_TEMPORARY.test(code))) {
     return true;
   }
@@ -45,8 +63,7 @@ function isTemporaryHere(error: Error): boolean {
   const sqlState = stringProperty(adapterCause, 'code');
   if (sqlState !== undefined && SQLSTATE_TEMPORARY.test(sqlState)) return true;
   const kind = stringProperty(adapterCause, 'kind');
-  if (kind !== undefined && ADAPTER_TEMPORARY_KINDS.has(kind)) return true;
-  return LOST_CONNECTION_MESSAGE.test(error.message);
+  return kind !== undefined && ADAPTER_TEMPORARY_KINDS.has(kind);
 }
 
 /** Prisma reports a failed raw query as P2010 and keeps the details in meta.driverAdapterError.cause. */

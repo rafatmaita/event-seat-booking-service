@@ -8,7 +8,7 @@
 
 **Spec:** [SPEC.md](SPEC.md), with the exact DDL in [docs/schema.sql](docs/schema.sql). Read both before any task. If this file disagrees with SPEC.md, SPEC.md wins. Schedule, gates and risks: [PLAN.md](PLAN.md).
 
-**State today:** planning only. No application code exists. What has been run is recorded in [evidence/](evidence/): a model of the design on PostgreSQL, and a self-check of the test suite against a throwaway stand-in. Neither is evidence for T1–T5.
+**State today:** in progress. The API, booking core and database layer are built; messaging, workers and the web page follow in the order below. The status of each task is in its heading. What has been run is recorded in [evidence/](evidence/): a model of the design on PostgreSQL, and a self-check of the test suite against a throwaway stand-in. Neither is evidence for T1–T5.
 
 ## Global constraints
 

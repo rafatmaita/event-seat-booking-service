@@ -63,5 +63,9 @@ export interface Tx {
   findWaitingSections(locked: LockedEvent, userId: string): Promise<Section[]>;
 }
 
-/** Runs `work` in one transaction: it commits when `work` returns and rolls back when it throws. */
+/**
+ * Runs `work` in one transaction: it commits when `work` returns and rolls back when it throws.
+ * `work` must never catch an SQL error and return normally: PostgreSQL has already rolled the transaction back, so
+ * a normal return would report success for work that was not saved. Let the error escape.
+ */
 export type InTransaction = <T>(work: (tx: Tx) => Promise<T>) => Promise<T>;

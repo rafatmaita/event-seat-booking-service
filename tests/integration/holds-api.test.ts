@@ -72,6 +72,20 @@ describe('creating a hold', () => {
     expect(await rows('SELECT status FROM holds WHERE id = $1', [old])).toEqual([{ status: 'expired' }]);
   });
 
+  it('releases an overdue own hold even when the same request then gets 409 SEAT_UNAVAILABLE', async () => {
+    const user = newUser('overdue-taken');
+    await mustHold(eventId, newUser('taker'), ['A-3-3']);
+    const old = await mustHold(eventId, user, ['A-3-4']);
+    const unlock = await lockEvent(eventId); // keeps the worker out until the new request is queued
+    await expireIn(old, 20);
+    const pending = hold(eventId, user, ['A-3-3']);
+    await sleep(150);
+    await unlock();
+    expect(codeOf(await pending)).toEqual([409, 'SEAT_UNAVAILABLE']);
+    expect(await rows('SELECT status FROM holds WHERE id = $1', [old])).toEqual([{ status: 'expired' }]);
+    expect(await rows(`SELECT state FROM seats WHERE event_id = $1 AND seat_id = 'A-3-4'`, [eventId])).toEqual([{ state: 'free' }]);
+  });
+
   it.each([
     ['no seats', { seatIds: [] }], ['seven seats', { seatIds: [1, 2, 3, 4, 5, 6, 7].map((n) => `E-1-${n}`) }],
     ['duplicates', { seatIds: ['E-1-1', 'E-1-1'] }], ['unknown seat', { seatIds: ['F-1-1'] }], ['row 11', { seatIds: ['A-11-1'] }],
