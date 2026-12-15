@@ -1,4 +1,4 @@
-import type { DbTime, HoldStatus, HoldView, LockedEvent, Tx } from '@booking/booking-core';
+import type { DbTime, HoldStatus, HoldView, LockedEvent, Tx, WaitlistView } from '@booking/booking-core';
 import { compareSeatIds } from '@booking/contracts';
 import type { Section } from '@booking/contracts';
 import type { Prisma } from './generated/client.js';
@@ -282,6 +282,48 @@ export function createTx(client: Client): Tx {
         userId,
       );
       return rows.map((row) => row.section);
+    },
+
+    async insertEntry(locked, { userId, section, count }): Promise<WaitlistView | 'already-waiting'> {
+      // The partial unique index decides a duplicate; the event lock makes the conflict and `seq` race-free.
+      const [row] = await client.$queryRawUnsafe<{ id: string; seq: string }[]>(
+        `INSERT INTO waitlist_entries (event_id, user_id, section, seat_count, joined_at)
+         VALUES ($1::text, $2::text, $3::text, $4::int, $5::timestamptz)
+         ON CONFLICT (event_id, user_id, section) WHERE status = 'waiting' DO NOTHING
+         RETURNING id::text AS id, seq::text AS seq`,
+        locked.eventId,
+        userId,
+        section,
+        count,
+        locked.now,
+      );
+      if (!row) return 'already-waiting';
+      const [place] = await client.$queryRawUnsafe<{ position: number }[]>(
+        `SELECT count(*)::int AS position FROM waitlist_entries
+          WHERE event_id = $1::text AND section = $2::text AND status = 'waiting' AND seq <= $3::bigint`,
+        locked.eventId,
+        section,
+        row.seq,
+      );
+      if (!place) throw new Error('the database returned no position');
+      return { entryId: row.id, section, count, status: 'waiting', position: place.position };
+    },
+
+    async findEntry(entryId) {
+      const [row] = await client.$queryRawUnsafe<{ event_id: string; user_id: string }[]>(
+        'SELECT event_id, user_id FROM waitlist_entries WHERE id = $1::uuid',
+        entryId,
+      );
+      return row ? { eventId: row.event_id, userId: row.user_id } : null;
+    },
+
+    async cancelWaitingEntry(locked, entryId) {
+      await client.$executeRawUnsafe(
+        `UPDATE waitlist_entries SET status = 'cancelled'
+          WHERE id = $1::uuid AND event_id = $2::text AND status = 'waiting'`,
+        entryId,
+        locked.eventId,
+      );
     },
   };
 }

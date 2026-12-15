@@ -10,6 +10,7 @@ import { EventsModule } from './events/events.module.js';
 import { HoldsModule } from './holds/holds.module.js';
 import { MeModule } from './me/me.module.js';
 import { requestIdOf } from './http/request-context.js';
+import { WaitlistModule } from './waitlist/waitlist.module.js';
 import { RedisModule } from './redis/redis.module.js';
 
 @Module({
@@ -26,6 +27,7 @@ import { RedisModule } from './redis/redis.module.js';
     EventsModule,
     HoldsModule,
     MeModule,
+    WaitlistModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: ErrorFilter }],

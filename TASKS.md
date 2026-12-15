@@ -564,7 +564,7 @@ export function cleanUp(db: Database, batchSize: number): Promise<{ idempotencyR
 
 ### F01: Join, leave and position
 
-**Priority** P0 · **Depends on** E03 · **Covers** R7 (order of joining) · **Status:** planned
+**Priority** P0 · **Depends on** E03 · **Covers** R7 (order of joining) · **Status:** tested
 
 **Files**
 - Create: `packages/booking-core/src/use-cases/{join-waitlist,leave-waitlist}.ts`, `apps/api/src/waitlist/{waitlist.module,waitlist.controller}.ts`
@@ -583,13 +583,13 @@ insertEntry(locked: LockedEvent, entry: { userId: string; section: Section; coun
 cancelWaitingEntry(locked: LockedEvent, entryId: string): Promise<void>;   // no effect on an entry that is not waiting
 ```
 
-- [ ] Write `tests/integration/waitlist-order.test.ts`:
+- [x] Write `tests/integration/waitlist-order.test.ts`:
   - `20 people joining at once get positions 1 to 20`: the sorted positions are exactly 1–20, and they match the order of `seq`.
   - `when the first leaves, the others move up`: three entries; the first leaves; `GET /me` shows positions 1 and 2.
-- [ ] `UP`, run it and `npm run test:integration -- waitlist.test -t "waitlist endpoints"`. Expected: both fail with 404.
-- [ ] Implement under the event lock; `seq` is assigned there. Rules: SPEC §6.
-- [ ] Run both again, and `npm run test:integration -- holds-api`. Expected: all pass, including the case left open in D04.
-- [ ] Commit: `feat: join and leave the waitlist in a fixed order`
+- [x] `UP`, run it and `npm run test:integration -- waitlist.test -t "waitlist endpoints"`. Expected: both fail with 404.
+- [x] Implement under the event lock; `seq` is assigned there. Rules: SPEC §6.
+- [x] Run both again, and `npm run test:integration -- holds-api`. Expected: all pass, including the case left open in D04.
+- [x] Commit: `feat: join and leave the waitlist in a fixed order`
 
 ### F02: Offers, and a worker crash in the middle (T3)
 
