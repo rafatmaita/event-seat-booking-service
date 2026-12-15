@@ -248,6 +248,7 @@ export function buildOpenApiDocument(): OpenAPIObject {
       'Every request except /health and /docs needs an X-User-Id header (1 to 50 characters). Errors always have the shape {"error": {"code", "message"}}. Bodies are JSON, 16 KB at most.',
     )
     .setVersion('1.0')
+    .setOpenAPIVersion('3.1.0')
     .addApiKey({ type: 'apiKey', in: 'header', name: 'X-User-Id' }, 'X-User-Id')
     .addSecurityRequirements('X-User-Id')
     .build();

@@ -125,6 +125,30 @@ describe('unknown things', () => {
   );
 });
 
+describe('requests the gateway refuses itself', () => {
+  const expectGatewayJson = (response: ApiResponse, status: number): void => {
+    expect(response.headers.get('content-type')).toMatch(/^application\/json/);
+    expect([response.status, response.body?.error?.code]).toEqual([status, 'INVALID_REQUEST']);
+    expect(Object.keys(response.body.error).sort()).toEqual(['code', 'message']);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-request-id')).toBeTruthy();
+  };
+
+  it('an X-User-Id of 9,000 characters is a JSON 400, not the Nginx HTML page', async () => {
+    const response = await request('GET', '/me', { headers: { 'X-User-Id': 'u'.repeat(9000) } });
+    expectGatewayJson(response, 400);
+  });
+
+  it('an Idempotency-Key of 40,000 characters is a JSON 400, not the Nginx HTML page', async () => {
+    const response = await request('POST', `/holds/${randomUUID()}/confirm`, { user: newUser('bigkey'), key: 'k'.repeat(40_000) });
+    expectGatewayJson(response, 400);
+  });
+
+  it('the internal error location is not reachable from outside: a JSON 404', async () => {
+    expectGatewayJson(await request('GET', '/_bad_request', { user: newUser('internal') }), 404);
+  });
+});
+
 describe('headers', () => {
   it.each([
     ['a success', () => request('GET', '/me', { user: newUser('h1') })],
@@ -200,15 +224,51 @@ describe('API documentation', () => {
     expect([...seen].sort()).toEqual(['api-1', 'api-2']);
   });
 
-  it('the JSON document lists every path of SPEC section 6 and every error code', async () => {
+  /** SPEC section 6, per endpoint: the codes of its own row, plus 400 INVALID_REQUEST, 500 and 503 for any endpoint but /health. */
+  const everywhere = ['INVALID_REQUEST', 'INTERNAL_ERROR', 'SERVICE_UNAVAILABLE'];
+  const codesByOperation: Array<[string, string, string[]]> = [
+    ['get', '/events/{eventId}', ['EVENT_NOT_FOUND', ...everywhere]],
+    ['get', '/events/{eventId}/seats', ['EVENT_NOT_FOUND', ...everywhere]],
+    [
+      'post',
+      '/events/{eventId}/holds',
+      ['EVENT_NOT_FOUND', 'SEAT_UNAVAILABLE', 'ACTIVE_HOLD_EXISTS', 'PAYLOAD_TOO_LARGE', 'IDEMPOTENCY_KEY_REUSED', 'RATE_LIMITED', ...everywhere],
+    ],
+    ['post', '/holds/{holdId}/confirm', ['HOLD_NOT_FOUND', 'HOLD_EXPIRED', 'HOLD_NOT_ACTIVE', 'IDEMPOTENCY_KEY_REUSED', ...everywhere]],
+    ['delete', '/holds/{holdId}', ['HOLD_NOT_FOUND', 'HOLD_NOT_ACTIVE', ...everywhere]],
+    ['post', '/events/{eventId}/waitlist', ['EVENT_NOT_FOUND', 'ALREADY_ON_WAITLIST', 'PAYLOAD_TOO_LARGE', ...everywhere]],
+    ['delete', '/waitlist/{entryId}', ['WAITLIST_ENTRY_NOT_FOUND', ...everywhere]],
+    ['get', '/me', everywhere],
+    ['get', '/health', []],
+  ];
+
+  it('the JSON document is OpenAPI 3.1, which the nullable fields need', async () => {
+    const response = await request('GET', '/docs-json');
+    expect(response.status).toBe(200);
+    expect(response.body.openapi).toMatch(/^3\.1\./);
+    const { WaitlistEntry, Me } = response.body.components.schemas;
+    expect(WaitlistEntry.properties.position.type).toEqual(['integer', 'null']);
+    expect(Me.properties.activeHold.oneOf).toContainEqual({ type: 'null' });
+  });
+
+  it('the JSON document lists every path of SPEC section 6', async () => {
     const response = await request('GET', '/docs-json');
     expect(response.status).toBe(200);
     expect(Object.keys(response.body.paths).sort()).toEqual([...specPaths].sort());
-    for (const code of ERROR_CODES) expect(response.text, code).toContain(code);
-    expect(Object.keys(response.body.paths['/events/{eventId}/holds'])).toEqual(['post']);
-    expect(Object.keys(response.body.paths['/events/{eventId}/holds'].post.responses)).toEqual(
-      expect.arrayContaining(['201', '400', '404', '409', '413', '422', '429', '503']),
-    );
+    expect(codesByOperation.map(([, path]) => path).sort()).toEqual([...specPaths].sort());
+  });
+
+  it.each(codesByOperation)('%s %s documents exactly the error codes of SPEC section 6', async (method, path, expected) => {
+    const response = await request('GET', '/docs-json');
+    const operation = response.body.paths[path][method];
+    const documented: string[] = [];
+    for (const [status, answer] of Object.entries<any>(operation.responses)) {
+      if (Number(status) < 400) continue;
+      const match = /^Error code: (.+)$/.exec(answer.description);
+      expect(match, `${status} description`).not.toBeNull();
+      documented.push(...(match?.[1] ?? '').split(', '));
+    }
+    expect(documented.sort()).toEqual([...expected].sort());
   });
 
   it('the UI assets load without a user header', async () => {
