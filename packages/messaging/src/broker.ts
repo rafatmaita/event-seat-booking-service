@@ -1,0 +1,153 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { WorkEnvelope } from '@booking/contracts';
+import { connect } from 'amqplib';
+import type { ChannelModel, ConfirmChannel, Message } from 'amqplib';
+import { describeError } from './safe-error.js';
+import type { Publisher } from './relay.js';
+import { COMMANDS_EXCHANGE, declareTopology } from './topology.js';
+
+export const CONFIRM_TIMEOUT_MS = 5000;
+export const HEARTBEAT_SECONDS = 15;
+const REOPEN_DELAY_MS = 1000;
+
+/** The few logger methods used here, so this package needs no logging library. */
+export interface BrokerLog {
+  info(fields: object, message: string): void;
+  warn(fields: object, message: string): void;
+  error(fields: object, message: string): void;
+}
+
+export interface BrokerOptions {
+  url: string;
+  log: BrokerLog;
+  /** Runs after the topology exists, on the first connection and after every reconnect (E02 starts consumers here). */
+  onConnection?: (connection: ChannelModel) => Promise<void>;
+}
+
+export interface Broker {
+  publisher: Publisher;
+  /** True while the publisher channel is open; false during an outage. */
+  ready: () => boolean;
+  close: () => Promise<void>;
+}
+
+/** AMQP heartbeat of 15 s (docs/RABBITMQ_DESIGN.md section 8), unless the URL already names one. */
+export function withHeartbeat(url: string): string {
+  const parsed = new URL(url);
+  if (!parsed.searchParams.has('heartbeat')) parsed.searchParams.set('heartbeat', String(HEARTBEAT_SECONDS));
+  return parsed.toString();
+}
+
+/**
+ * Connects, retrying for as long as it takes: the broker's health check can pass before it accepts AMQP
+ * connections, and it can go away later. After a loss amqplib reconnects and runs `setup` again, which recreates
+ * the topology and the channel. Resolves after the first successful setup.
+ */
+export async function connectBroker(options: BrokerOptions): Promise<Broker> {
+  const { url, log, onConnection } = options;
+  let channel: ConfirmChannel | null = null;
+  let current: ChannelModel | null = null;
+  let closing = false;
+  const returned = new Set<string>();
+
+  // One channel declares the topology and publishes. If it closes while the connection lives (a protocol error, say),
+  // this opens another: nothing may stop silently.
+  const openPublisher = async (model: ChannelModel): Promise<void> => {
+    const opened = await model.createConfirmChannel();
+    opened.on('error', (error: Error) => log.warn(describeError(error), 'publisher channel error'));
+    opened.on('return', (message: Message) => {
+      const id: unknown = message.properties.messageId;
+      if (typeof id === 'string') returned.add(id);
+    });
+    opened.on('close', () => {
+      // A channel that never became the active one is a failed setup: amqplib retries the whole setup.
+      if (channel !== opened) return;
+      channel = null;
+      if (closing || current !== model) return;
+      log.warn({}, 'publisher channel closed, opening another');
+      reopenPublisher(model).catch((error: unknown) => log.error(describeError(error), 'reopening the channel failed'));
+    });
+    await declareTopology(opened);
+    channel = opened;
+  };
+
+  const reopenPublisher = async (model: ChannelModel): Promise<void> => {
+    while (!closing && current === model && channel === null) {
+      await sleep(REOPEN_DELAY_MS);
+      if (closing || current !== model || channel !== null) return;
+      try {
+        await openPublisher(model);
+      } catch (error) {
+        log.warn(describeError(error), 'could not reopen the publisher channel');
+      }
+    }
+  };
+
+  const setup = async (model: ChannelModel): Promise<void> => {
+    current = model;
+    channel = null;
+    await openPublisher(model);
+    await onConnection?.(model);
+  };
+
+  const connection = await connect(withHeartbeat(url), {
+    recovery: {
+      waitForConnect: false,
+      initialDelay: 200,
+      maxDelay: 5000,
+      setup,
+    },
+  });
+  connection.on('error', (error: Error) => log.warn(describeError(error), 'broker connection error'));
+  connection.on('handler-error', (error: Error) => log.error(describeError(error), 'broker handler error'));
+  connection.on('connect-failed', (error: Error) => log.warn(describeError(error), 'broker connection attempt failed'));
+  connection.on('reconnect-failed', (error: Error) => log.error(describeError(error), 'broker reconnecting gave up'));
+  connection.on('disconnect', (error: Error) => {
+    current = null;
+    channel = null;
+    log.warn(describeError(error), 'broker connection lost, reconnecting');
+  });
+  connection.on('connect', () => log.info({}, 'broker connected'));
+  await connection.waitForConnect();
+
+  const publish = (envelope: WorkEnvelope): Promise<'confirmed' | 'returned'> => {
+    const active = channel;
+    if (!active) return Promise.reject(new Error('the broker connection is down'));
+    return new Promise((resolve, reject) => {
+      // A confirm that never comes must not hold the relay for ever.
+      const timer = setTimeout(() => {
+        returned.delete(envelope.messageId);
+        reject(new Error('the broker did not confirm in time'));
+      }, CONFIRM_TIMEOUT_MS);
+      active.publish(
+        COMMANDS_EXCHANGE,
+        envelope.type,
+        Buffer.from(JSON.stringify(envelope)),
+        {
+          persistent: true,
+          mandatory: true,
+          contentType: 'application/json',
+          messageId: envelope.messageId,
+          type: envelope.type,
+          ...(envelope.correlationId === null ? {} : { correlationId: envelope.correlationId }),
+        },
+        (error) => {
+          clearTimeout(timer);
+          // The broker sends basic.return before the confirm, so by now we know whether it was routed.
+          const wasReturned = returned.delete(envelope.messageId);
+          if (error) reject(error instanceof Error ? error : new Error('the broker did not confirm'));
+          else resolve(wasReturned ? 'returned' : 'confirmed');
+        },
+      );
+    });
+  };
+
+  return {
+    publisher: { publish },
+    ready: () => channel !== null,
+    async close() {
+      closing = true;
+      await connection.close();
+    },
+  };
+}

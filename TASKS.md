@@ -451,7 +451,7 @@ export class HoldRateLimiter { takeSlot(userId: string, idempotencyKey: string |
 
 ### E01: Topology and relay
 
-**Priority** P0 · **Depends on** G01 · **Covers** R10 · **Status:** planned
+**Priority** P0 · **Depends on** G01 · **Covers** R10 · **Status:** tested
 
 **Files**
 - Create: `packages/contracts/src/work-envelope.ts`, `packages/messaging/src/{index,envelope,topology,broker,relay}.ts`, `packages/database/src/outbox.ts`
@@ -478,19 +478,19 @@ export interface Publisher { publish(envelope: WorkEnvelope): Promise<'confirmed
 export function relayOnce(outbox: OutboxPort, publisher: Publisher): Promise<number>;
 ```
 
-- [ ] Write `tests/unit/work-envelope.test.ts`: a valid envelope round-trips; `null` for invalid JSON, type `x`, `schemaVersion: 2`, `hold.expire` without `holdId`, `waitlist.allocate` with section `F`.
-- [ ] Write `tests/core/relay.test.ts`, with a fake `Publisher` and rows for a test event whose `type` and times are set by SQL. Compare only rows of that event, since live workers may be running; stop them first with `killWorkers()` and start them in `afterAll`.
+- [x] Write `tests/unit/work-envelope.test.ts`: a valid envelope round-trips; `null` for invalid JSON, type `x`, `schemaVersion: 2`, `hold.expire` without `holdId`, `waitlist.allocate` with section `F`.
+- [x] Write `tests/core/relay.test.ts`, with a fake `Publisher` and rows for a test event whose `type` and times are set by SQL. Compare only rows of that event, since live workers may be running; stop them first with `killWorkers()` and start them in `afterAll`.
   - `two relays never claim the same row`: 60 due rows, two parallel `claimDue(50)`; no id appears twice.
   - `a confirmed message is marked once`: `markPublished` is true, then false after `claimed_until` is changed by SQL.
   - `a returned or failed publish stays due`: `published_at` is null, and the row can be claimed again after its lease is moved into the past.
   - `work for the future is not claimed`.
-- [ ] Run both. Expected: fail, modules missing.
-- [ ] Implement. Select `claimed_until` as text and compare it as text cast back to `timestamptz`: through a JavaScript `Date` it would never match, and every message would be sent again every 30 s.
-- [ ] The relay claims nothing while the broker connection is down, so an outage does not use up leases. Confirm timeout 5 s, AMQP heartbeat 15 s ([docs/RABBITMQ_DESIGN.md](docs/RABBITMQ_DESIGN.md) §3 and §8).
-- [ ] Use the queue arguments from SPEC §5. Create topology in amqplib's recovery `setup`. Start the worker heartbeat only after the first successful setup, and beat from the relay loop. The heartbeat continues during a broker outage, so workers are not reported dead while they wait.
-- [ ] `UP`, then run `docker compose exec rabbitmq rabbitmqctl list_queues name type arguments`. Expected: three quorum queues with the arguments from SPEC §5. If the broker refuses the delayed-retry arguments, stop: decision D2 has to be made again.
-- [ ] Run `npm run test:unit` and `npm run test:core -- relay`. Expected: pass.
-- [ ] Commit: `feat: publish due work through a confirmed relay`
+- [x] Run both. Expected: fail, modules missing.
+- [x] Implement. Select `claimed_until` as text and compare it as text cast back to `timestamptz`: through a JavaScript `Date` it would never match, and every message would be sent again every 30 s.
+- [x] The relay claims nothing while the broker connection is down, so an outage does not use up leases. Confirm timeout 5 s, AMQP heartbeat 15 s ([docs/RABBITMQ_DESIGN.md](docs/RABBITMQ_DESIGN.md) §3 and §8).
+- [x] Use the queue arguments from SPEC §5. Create topology in amqplib's recovery `setup`. Start the worker heartbeat only after the first successful setup, and beat from the relay loop. The heartbeat continues during a broker outage, so workers are not reported dead while they wait.
+- [x] `UP`, then run `docker compose exec rabbitmq rabbitmqctl list_queues name type arguments`. Expected: three quorum queues with the arguments from SPEC §5. If the broker refuses the delayed-retry arguments, stop: decision D2 has to be made again.
+- [x] Run `npm run test:unit` and `npm run test:core -- relay`. Expected: pass.
+- [x] Commit: `feat: publish due work through a confirmed relay`
 
 ### E02: Consumer and hold expiry (T2)
 

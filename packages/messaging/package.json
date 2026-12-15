@@ -15,6 +15,7 @@
     "dist"
   ],
   "dependencies": {
-    "@booking/contracts": "workspace:*"
+    "@booking/contracts": "workspace:*",
+    "amqplib": "2.4.4"
   }
 }
