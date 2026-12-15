@@ -7,7 +7,7 @@ import { IN_TRANSACTION } from '../database/database.module.js';
 import { ApiError } from '../http/api-error.js';
 import { Context } from '../http/request-context.js';
 import type { RequestContext } from '../http/request-context.js';
-import { toResponse } from '../holds/responses.js';
+import { sendStored, toResponse } from '../http/to-response.js';
 
 @Controller()
 export class WaitlistController {
@@ -30,7 +30,7 @@ export class WaitlistController {
         body: entry,
       })),
     );
-    res.status(answer.status).type('application/json').send(answer.body);
+    sendStored(res, answer);
   }
 
   @Delete('waitlist/:entryId')
@@ -43,7 +43,6 @@ export class WaitlistController {
     const answer = await this.inTransaction(async (tx) =>
       toResponse(await leaveWaitlist(tx, { entryId, userId }), () => ({ status: 204, body: '' })),
     );
-    if (answer.status === 204) res.status(204).end();
-    else res.status(answer.status).type('application/json').send(answer.body);
+    sendStored(res, answer);
   }
 }

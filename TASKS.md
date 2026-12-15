@@ -662,7 +662,7 @@ Every file restores all services in `afterAll`, even after a failure.
 
 ### G02: Error contract, API documentation and logs
 
-**Priority** P1 (the error contract is P0) · **Depends on** F02 · **Covers** SPEC §6 · **Status:** planned
+**Priority** P1 (the error contract is P0) · **Depends on** F02 · **Covers** SPEC §6 · **Status:** tested
 
 **Files**
 - Create: `apps/api/src/openapi.ts`, `apps/api/src/logging.ts`, `packages/messaging/src/logging.ts`
@@ -671,19 +671,19 @@ Every file restores all services in `afterAll`, even after a failure.
 
 **Consumes** `ApiError`, the request id in `RequestContext`, `ERROR_CODES`. **Produces** no new interface.
 
-- [ ] Write `tests/integration/error-contract.test.ts`. Each case asserts the status, the code, a JSON content type, and a body with exactly `error.code` and `error.message`:
+- [x] Write `tests/integration/error-contract.test.ts`. Each case asserts the status, the code, a JSON content type, and a body with exactly `error.code` and `error.message`:
   - broken JSON `{"seatIds":[` → 400 `INVALID_REQUEST`; with an `Idempotency-Key`, no record is stored
   - a 17 KB body → 413 `PAYLOAD_TOO_LARGE`; a 2 MB body → the same, not an Nginx HTML page
   - an unknown path → 404 in the same JSON shape
   - an unknown event on both `GET` endpoints → 404 `EVENT_NOT_FOUND`
   - every response from the API has `X-Request-Id`, `X-Instance-Id` and `Cache-Control: no-store`; an error Nginx answers itself (the 2 MB body) has the first and last, but no `X-Instance-Id`
-- [ ] Write `tests/unit/log-redaction.test.ts`: log a request with `X-User-Id`, `Idempotency-Key` and a body through the configured logger into a memory stream; none of the three values appears, and the request id does.
-- [ ] Run both. Expected: fail.
-- [ ] Implement. Nginx's limit stays above the API's (INFRASTRUCTURE §6), and its own 413, 502 and 504 get the JSON bodies from SPEC §6 and `Cache-Control: no-store`.
-- [ ] Pass the request id as `correlationId` into the outbox and the worker's log lines.
-- [ ] Serve OpenAPI at `/docs`, covering every endpoint and error code. Like `/health`, it answers without `X-User-Id` (SPEC §6). Check: `curl -s -o /dev/null -w '%{http_code}' localhost:8080/docs` prints 200, and the JSON document lists every path in SPEC §6.
-- [ ] `UP`, run both files and `npm test`. Expected: pass.
-- [ ] Commit: `feat: complete the error contract, API docs and structured logs`
+- [x] Write `tests/unit/log-redaction.test.ts`: log a request with `X-User-Id`, `Idempotency-Key` and a body through the configured logger into a memory stream; none of the three values appears, and the request id does.
+- [x] Run both. Expected: fail.
+- [x] Implement. Nginx's limit stays above the API's (INFRASTRUCTURE §6), and its own 413, 502 and 504 get the JSON bodies from SPEC §6 and `Cache-Control: no-store`.
+- [x] Pass the request id as `correlationId` into the outbox and the worker's log lines.
+- [x] Serve OpenAPI at `/docs`, covering every endpoint and error code. Like `/health`, it answers without `X-User-Id` (SPEC §6). Check: `curl -s -o /dev/null -w '%{http_code}' localhost:8080/docs` prints 200, and the JSON document lists every path in SPEC §6.
+- [x] `UP`, run both files and `npm test`. Expected: pass.
+- [x] Commit: `feat: complete the error contract, API docs and structured logs`
 
 ---
 

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import { createParamDecorator } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
@@ -13,7 +14,7 @@ const requestIds = new WeakMap<object, string>();
 const contexts = new WeakMap<object, RequestContext>();
 
 /** The gateway's id when it is well formed, otherwise a new one. The same id is used by the logger and the headers. */
-export function requestIdOf(req: Request): string {
+export function requestIdOf(req: IncomingMessage): string {
   let id = requestIds.get(req);
   if (id === undefined) {
     const sent = req.headers['x-request-id'];

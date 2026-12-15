@@ -4,15 +4,21 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import { config } from './config.js';
-import { responseHeaders } from './http/request-context.js';
+import { BODY_LIMIT, requireJsonBody } from './http/body.js';
+import { requestIdOf, responseHeaders } from './http/request-context.js';
 import { requireUserId } from './http/user-id.middleware.js';
+import { createHttpLogger } from './logging.js';
+import { serveDocs } from './openapi.js';
 
 const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true, bodyParser: false });
 app.useLogger(app.get(Logger));
-// Registered before the body parser, so a request without a user is refused before its body is read.
-app.use(responseHeaders, requireUserId);
+// The logger comes first, so that requests refused by the next ones are logged too (nestjs-pino reuses it).
+// A request without a user, or with a body that is not JSON, is refused before its body is read.
+app.use(createHttpLogger({ level: config.logLevel, instanceId: config.instanceId, requestId: requestIdOf }));
+app.use(responseHeaders, requireUserId, requireJsonBody);
 // strict: false lets a body of `null` or `3` reach validation, which answers 400 in the standard shape.
-app.useBodyParser('json', { strict: false });
+app.useBodyParser('json', { strict: false, limit: BODY_LIMIT });
+serveDocs(app);
 app.disable('x-powered-by');
 app.enableShutdownHooks();
 await app.listen(config.port, '0.0.0.0');
