@@ -6,5 +6,6 @@ export { findStoredResponse } from './queries/stored-response.js';
 export { getMe } from './queries/me.js';
 export { getSeatMap } from './queries/seat-map.js';
 export { createInTransaction } from './transaction.js';
-export { isTemporaryDatabaseError } from './errors.js';
+export { isDeadlockError, isTemporaryDatabaseError } from './errors.js';
+export { createOutbox } from './outbox.js';
 export { createTx } from './tx.js';

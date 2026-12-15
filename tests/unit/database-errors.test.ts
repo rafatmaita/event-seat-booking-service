@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTemporaryDatabaseError } from '../../packages/database/src/errors.js';
+import { isDeadlockError, isTemporaryDatabaseError } from '../../packages/database/src/errors.js';
 
 /** Shaped like what Prisma 7 with the pg adapter threw while the server was stopped (observed, not invented). */
 const prismaRawQueryFailed = (cause: object) =>
@@ -29,9 +29,29 @@ describe('isTemporaryDatabaseError', () => {
     ['division by zero', prismaRawQueryFailed({ kind: 'postgres', code: '22012' })],
     ['unique violation', prismaRawQueryFailed({ kind: 'UniqueConstraintViolation' })],
     ['a plain error', new Error('boom')],
+    [
+      'a coded error whose message quotes a lost connection',
+      Object.assign(new Error('invalid input syntax: "Connection terminated"'), { code: '22P02' }),
+    ],
     ['a string', 'Connection terminated unexpectedly'],
     ['nothing', undefined],
   ])('%s is not temporary', (_name, error) => {
     expect(isTemporaryDatabaseError(error)).toBe(false);
+  });
+});
+
+describe('isDeadlockError', () => {
+  it('finds 40P01 as a code, in the adapter cause and in a wrapped error', () => {
+    expect(isDeadlockError(Object.assign(new Error('deadlock detected'), { code: '40P01' }))).toBe(true);
+    expect(isDeadlockError(prismaRawQueryFailed({ kind: 'postgres', code: '40P01' }))).toBe(true);
+    expect(
+      isDeadlockError(new Error('outer', { cause: prismaRawQueryFailed({ kind: 'postgres', code: '40P01' }) })),
+    ).toBe(true);
+  });
+
+  it('is false for other temporary errors', () => {
+    expect(isDeadlockError(prismaRawQueryFailed({ kind: 'postgres', code: '55P03' }))).toBe(false);
+    expect(isDeadlockError(new Error('Connection terminated unexpectedly'))).toBe(false);
+    expect(isDeadlockError(undefined)).toBe(false);
   });
 });

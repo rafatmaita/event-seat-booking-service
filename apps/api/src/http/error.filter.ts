@@ -1,5 +1,5 @@
 import { Catch, HttpException, Logger } from '@nestjs/common';
-import { isTemporaryDatabaseError } from '@booking/database';
+import { isDeadlockError, isTemporaryDatabaseError } from '@booking/database';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ApiError, sendError } from './api-error.js';
@@ -26,7 +26,9 @@ export class ErrorFilter implements ExceptionFilter {
     const description = describeUnexpectedError(exception, requestIdOf(req));
     // A timeout or a lost connection is the database's problem, not a bug: the client may try again (SPEC section 6).
     if (isTemporaryDatabaseError(exception)) {
-      this.logger.warn(description);
+      // The lock order rules out deadlocks (SPEC section 4.1), so one means a bug: still 503, but loud.
+      if (isDeadlockError(exception)) this.logger.error(description);
+      else this.logger.warn(description);
       return sendError(res, new ApiError(503, 'SERVICE_UNAVAILABLE', 'Service temporarily unavailable'));
     }
     this.logger.error(description);

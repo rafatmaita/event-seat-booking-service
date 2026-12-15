@@ -353,6 +353,9 @@ importers:
       '@booking/contracts':
         specifier: workspace:*
         version: link:../contracts
+      amqplib:
+        specifier: 2.4.4
+        version: 2.4.4
 
 packages:
 
