@@ -18,3 +18,21 @@ describe('describeError', () => {
     expect(JSON.stringify(describeError(error))).toBe('{"errorClass":"Error","code":"ECONNREFUSED"}');
   });
 });
+
+describe('describeError for a broker that refuses or closes a connection', () => {
+  it('keeps the numeric AMQP reply code and still leaves the message and URL out', () => {
+    const error = Object.assign(
+      new Error('Handshake terminated by server: 403 (ACCESS-REFUSED) amqp://user:secret@host'),
+      {
+        code: 403,
+      },
+    );
+    expect(JSON.stringify(describeError(error))).toBe('{"errorClass":"Error","code":403}');
+  });
+
+  it('drops a code that is not a short token or an integer', () => {
+    const error = Object.assign(new Error('x'), { code: 'amqp://user:secret@host' });
+    expect(describeError(error)).toEqual({ errorClass: 'Error' });
+    expect(describeError(Object.assign(new Error('x'), { code: 1.5 }))).toEqual({ errorClass: 'Error' });
+  });
+});

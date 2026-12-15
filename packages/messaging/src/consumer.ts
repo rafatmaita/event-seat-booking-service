@@ -12,7 +12,13 @@ export interface ConsumerOptions {
   declare?: (channel: ConfirmChannel) => Promise<void>;
   /** Wait between attempts to subscribe again after the broker cancelled a consumer. */
   resubscribeDelayMs?: number;
-  log?: { error(fields: object, message: string): void; warn(fields: object, message: string): void };
+  /** Called when the channel closes without `stop()`; the caller must open a new channel and start consumers on it. */
+  onChannelClosed?: () => void;
+  log?: {
+    info?(fields: object, message: string): void;
+    error(fields: object, message: string): void;
+    warn(fields: object, message: string): void;
+  };
 }
 
 /**
@@ -26,7 +32,13 @@ export async function startConsumers(
   handle: (content: Buffer) => Promise<Verdict>,
   options: ConsumerOptions = {},
 ): Promise<{ stop(): Promise<void> }> {
-  const { queues = Object.values(WORK_QUEUES), declare = declareTopology, resubscribeDelayMs = 1000, log } = options;
+  const {
+    queues = Object.values(WORK_QUEUES),
+    declare = declareTopology,
+    resubscribeDelayMs = 1000,
+    onChannelClosed,
+    log,
+  } = options;
   const inFlight = new Set<Promise<void>>();
 
   const deliver = async (message: ConsumeMessage): Promise<void> => {
@@ -46,8 +58,13 @@ export async function startConsumers(
 
   let stopping = false;
   let channelOpen = true;
+  // Without a listener an 'error' event would throw and end the process. The close event follows it.
+  channel.on('error', (error: Error) => log?.warn(describeError(error), 'consumer channel error'));
   channel.once('close', () => {
     channelOpen = false;
+    if (stopping) return;
+    log?.error({}, 'the consumer channel closed, new consumers are needed');
+    onChannelClosed?.();
   });
   const tags = new Map<string, string>();
 
@@ -75,6 +92,7 @@ export async function startConsumers(
       try {
         await declare(channel);
         await subscribe(queue);
+        log?.info?.({ queue }, 'subscribed again');
       } catch (error) {
         log?.warn(describeError(error), 'could not subscribe again, will retry');
       }
