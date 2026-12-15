@@ -34,13 +34,26 @@ export const unpauseServices = (names: string[]): Promise<void> => compose('unpa
 export const killBothWorkers = (): Promise<void> => killWorkers().then(() => undefined);
 
 let workerContainers: string[] | undefined;
+const workerIds = async (): Promise<string[]> =>
+  (workerContainers ??= (await run('docker', ['compose', 'ps', '-q', ...env.workers])).stdout.trim().split('\n'));
 /**
  * The same crash, but quicker: `docker kill` on the containers' ids, found once, instead of a `docker compose` call
  * that takes a good second to start. The ids are this project's two worker containers and nothing else.
  */
 export async function killBothWorkersFast(): Promise<void> {
-  workerContainers ??= (await run('docker', ['compose', 'ps', '-q', ...env.workers])).stdout.trim().split('\n');
-  await run('docker', ['kill', '-s', 'SIGKILL', ...workerContainers]);
+  await run('docker', ['kill', '-s', 'SIGKILL', ...(await workerIds())]);
+}
+/**
+ * When each worker container really stopped, in epoch ms on the clock of the Docker daemon (`State.FinishedAt`). That
+ * is the moment the kill took effect, not the moment `docker kill` returned.
+ */
+export async function workerDeathTimes(): Promise<number[]> {
+  const out = await run('docker', ['inspect', '-f', '{{.State.FinishedAt}}', ...(await workerIds())]);
+  // RFC 3339 with nanoseconds; milliseconds are enough, and Date.parse needs at most three fraction digits.
+  return out.stdout
+    .trim()
+    .split('\n')
+    .map((stamp) => Date.parse(stamp.replace(/(\.\d{3})\d*Z$/, '$1Z')));
 }
 /** Starts both workers and returns at once, without waiting for them to be healthy. */
 export const startBothWorkersNow = (): Promise<void> => compose('up', '-d', '--no-deps', ...env.workers);
