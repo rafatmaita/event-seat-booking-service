@@ -27,7 +27,7 @@ Common to all: users and events are created for the test, assertions are made on
 
 **T3** ([t3-worker-crash.test.ts](../tests/integration/t3-worker-crash.test.ts)). Two tests:
 - *Real crash.* Section E is filled except two seats. One user holds them, two others wait. The test kills both workers with SIGKILL (`docker compose kill -s SIGKILL`), cancels the hold (the API still works), locks one released seat row from the test, starts the workers, and waits until a worker has inserted the offer hold and is blocked updating that seat. Then it kills the workers again and releases the lock. No code in the worker is changed for the test. It then checks nothing from the dead transaction survived and the work is still owed, restarts the workers, and checks the first waiter has the offer and the second still waits at position 1.
-- *Duplicate delivery.* After a normal allocation the test publishes ten copies of the same message straight to the exchange and checks that offers and `completed_at` do not change and that `booking.dlq` did not grow. This **simulates** a crash between commit and ack; no process is killed in that window.
+- *Duplicate delivery.* After a normal allocation the test publishes ten copies of the same message straight to the exchange and checks that offers and `completed_at` do not change, that `booking.dlq` did not grow and that `last_error` is unchanged. This **simulates** a crash between commit and ack; no process is killed in that window.
 
 **T4** ([t4-rate-limit.test.ts](../tests/integration/t4-rate-limit.test.ts)). Fifteen holds from one user. Each successful hold is cancelled so R2 does not hide the limiter. A third request (`GET /me`) per round changes the proxy's alternation, so holds reach both instances; the test asserts that. Expects 10 × 201 then 5 × 429 with a `Retry-After` between 1 and 60. A second test sends 15 at once and expects exactly 5 × 429 among them (one 201, nine `ACTIVE_HOLD_EXISTS`). The first test depends on the gateway alternating requests between instances, and asserts it did.
 
@@ -60,11 +60,14 @@ What was **not** learned: whether the real worker's write order and query text m
 
 1. **T2's 50 races rarely meet the worker.** The relay polls every 250 ms ([SPEC §5](../SPEC.md#5-background-work-r10)), so the worker usually acts well after the deadline, while the confirms land within about 30 ms of it. The runs mostly test the deadline decision. The case where a confirm and the worker's expiry both wait for the lock is only hit by chance. This is reasoning from the design, not a measurement; the test prints how many runs each side won but asserts only that they add to 50.
 2. **T3 depends on implementation details.** It needs the worker to insert the offer hold before updating seats (the foreign keys force this order) and a seat-update query whose text contains `update` and `seats`. It fails loudly, not silently, if either changes.
-3. **The duplicate-delivery test has never run.** It needs a real RabbitMQ, so even its self-check is missing.
+3. **The duplicate-delivery test has never run, not even against the stand-in.** It needs a real RabbitMQ. It also looks only one second after the queue is empty: it sees a message refused at once, and a handler that throws if `last_error` was written, but not a message that reaches the dead-letter queue after its retries (about 30 s). Task I01 has a slower test for that.
 4. **Retry-After is checked for shape, not accuracy.** The value is only compared with 1 to 60.
 5. **No test reads Redis.** `TEST_REDIS_URL` is defined and never used, so "shared Redis state" is shown only through behaviour.
 6. **No exact-boundary test.** Equality (`T = expires_at` means expired) cannot be reached through HTTP; it needs a database fixture. Planned as `tests/core/deadline.test.ts` in task D04.
 7. **Lock order is tested only by outcome.** Nothing checks that the application takes the locks in the documented order.
+
+8. **No invariant for more than six seats per hold.** `tests/invariants.sql` checks only for holds with no seats. T3 fills a section with one 98-seat hold, so such a check would first need a different way to fill it. The limit itself is tested through the API.
+9. **`GET /me` has no index that starts with the user** on `holds` and `waitlist_entries`. With one event this should not matter; task J01 looks at the query plan before adding one.
 
 ## 6. Gaps against the owner's list
 

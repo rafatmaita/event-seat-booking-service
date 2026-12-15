@@ -652,6 +652,7 @@ Every file restores all services in `afterAll`, even after a failure.
   - `a message that keeps failing stops after the delivery limit, then recovers`: the test locks one seat row, so each allocation attempt fails at the 10 s lock timeout; within 150 s the message is in `booking.dlq`; after the lock is released, the reconciler re-sends the work and the waiter gets exactly one offer. Test timeout 12 minutes.
   - Read the DLQ with `get` and put back every message that is not the test's own.
 - [ ] `crash-before-ack.test.ts`
+  - `duplicates are acknowledged, not retried into the DLQ`: repeat T3's duplicate delivery, wait 45 s (longer than all five retry delays together), then assert that `booking.dlq` did not grow. T3 itself looks after one second, so it sees a message refused at once, but a failing handler only through `last_error`.
   - `work survives a kill at any moment`: 10 rounds; each releases seats to a waiter and kills both workers with SIGKILL at a random moment in the next 600 ms, then starts them. Each round ends with exactly one offer and no violations. Record how many kills found the work already completed; a kill exactly between commit and ack cannot be forced from outside, so do not claim it.
 - [ ] `frozen-worker.test.ts`
   - `a frozen worker cannot block sales`: freeze an allocation on a locked seat as T3 does, pause both worker containers, release the seat; a new hold on another seat returns 201 within 10 s; after unpausing, the waiter gets one offer.

@@ -108,7 +108,10 @@ describe('T3: a worker dies while giving released seats to the waitlist', () => 
     await channel.waitForConfirms();
     await waitFor('the duplicates to be consumed', async () => (await channel.checkQueue('waitlist.allocate')).messageCount === 0);
     await sleep(1_000);
-    expect(await deadLetters()).toBe(deadBefore); // leaving the queue is not enough: a rejected message leaves it too
+    // An empty queue is not proof of success. A refused message is dead-lettered at once; one whose handler throws waits
+    // for a delayed retry, and shows up as last_error. The slow check after all retries is in tests/resilience.
+    expect(await deadLetters()).toBe(deadBefore);
+    expect((await allocation()).last_error).toEqual(work.last_error);
     await connection.close();
 
     expect(await offers()).toEqual(before);
