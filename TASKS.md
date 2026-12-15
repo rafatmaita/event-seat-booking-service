@@ -315,7 +315,7 @@ Later tasks add named operations to `Tx` ("**Adds to `Tx`**") and their SQL to `
 
 ### D02: Create a hold (T1)
 
-**Priority** P0 · **Depends on** D01 · **Covers** R1, R2, R3, R4; **T1** · **Status:** planned
+**Priority** P0 · **Depends on** D01 · **Covers** R1, R2, R3, R4; **T1** · **Status:** tested
 
 **Files**
 - Create: `packages/booking-core/src/use-cases/{place-hold,create-hold,release-hold}.ts`, `apps/api/src/holds/{holds.module,holds.controller,responses}.ts`
@@ -341,16 +341,16 @@ export interface StoredResponse { status: number; body: string }          // the
 export function toResponse<T>(result: Result<T>, success: (value: T) => { status: number; body: unknown }): StoredResponse;
 ```
 
-- [ ] Write `tests/core/release.test.ts`, calling the functions directly in a transaction. Assert inside that transaction and roll it back. Never commit: from F02 on, live workers would process the `handoff` seats before the assertions run.
+- [x] Write `tests/core/release.test.ts`, calling the functions directly in a transaction. Assert inside that transaction and roll it back. Never commit: from F02 on, live workers would process the `handoff` seats before the assertions run.
   - `seats go to handoff only in sections where someone waits`: a hold on `A-1-1` and `B-1-1`, one waiting entry in A inserted by SQL; after `releaseHold`, `A-1-1` is `handoff`, `B-1-1` is `free`, the hold is final, its expiry work is complete, and there is exactly one allocation item, for section A.
   - `the ended hold's owner is reconsidered where they still wait`: the owner holds `A-1-1` and waits in C; after release there is an allocation item for C.
-- [ ] `UP`, then run `npm run test:integration -- t1-same-seat`. Expected: fails with 404, the route does not exist.
-- [ ] Implement `tx.insertHold` in this order: hold, `hold_seats`, then one `UPDATE seats`. The foreign keys need this order, and T3 freezes the worker between the first and third statements. `placeHold` calls it and then enqueues the expiry work. Take no explicit row locks on `seats`.
-- [ ] Implement `releaseHold` completely now, including handoff and Recheck (SPEC §4.3); later tasks only call it.
-- [ ] Implement `createHold` and the controller. Parse JSON with `strict: false`, so a `null` body reaches validation. Put `unavailable` in both places SPEC §6 names.
-- [ ] Run `npm run test:core -- release`, `UP`, then `npm run test:integration -- t1-same-seat`. Expected: pass; T1 shows one 201 and 199 × 409 from two instances.
-- [ ] Run `npm run test:integration -- holds-api -t "creating a hold"`. Expected: every case passes except those that need `GET /me` (D04); list them in the commit body.
-- [ ] Commit: `feat: create holds atomically and release overdue ones`
+- [x] `UP`, then run `npm run test:integration -- t1-same-seat`. Expected: fails with 404, the route does not exist.
+- [x] Implement `tx.insertHold` in this order: hold, `hold_seats`, then one `UPDATE seats`. The foreign keys need this order, and T3 freezes the worker between the first and third statements. `placeHold` calls it and then enqueues the expiry work. Take no explicit row locks on `seats`.
+- [x] Implement `releaseHold` completely now, including handoff and Recheck (SPEC §4.3); later tasks only call it.
+- [x] Implement `createHold` and the controller. Parse JSON with `strict: false`, so a `null` body reaches validation. Put `unavailable` in both places SPEC §6 names.
+- [x] Run `npm run test:core -- release`, `UP`, then `npm run test:integration -- t1-same-seat`. Expected: pass; T1 shows one 201 and 199 × 409 from two instances.
+- [x] Run `npm run test:integration -- holds-api -t "creating a hold"`. Expected: every case passes except those that need `GET /me` (D04); list them in the commit body.
+- [x] Commit: `feat: create holds atomically and release overdue ones`
 
 ### D03: Idempotency records
 

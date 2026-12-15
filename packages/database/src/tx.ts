@@ -1,4 +1,6 @@
-import type { DbTime, LockedEvent, Tx } from '@booking/booking-core';
+import type { DbTime, HoldView, LockedEvent, Tx } from '@booking/booking-core';
+import { compareSeatIds } from '@booking/contracts';
+import type { Section } from '@booking/contracts';
 import type { Prisma } from './generated/client.js';
 
 type Client = Prisma.TransactionClient;
@@ -74,6 +76,97 @@ export function createTx(client: Client): Tx {
         workKey,
         locked.eventId,
       );
+    },
+
+    async findActiveHold(locked, userId) {
+      const [row] = await client.$queryRawUnsafe<{ hold_id: string; overdue: boolean }[]>(
+        `SELECT id::text AS hold_id, expires_at <= $3::timestamptz AS overdue
+           FROM holds WHERE event_id = $1::text AND user_id = $2::text AND status = 'active'`,
+        locked.eventId,
+        userId,
+        locked.now,
+      );
+      return row ? { holdId: row.hold_id, overdue: row.overdue } : null;
+    },
+
+    async findUnavailableSeats(locked, seatIds) {
+      const rows = await client.$queryRawUnsafe<{ seat_id: string }[]>(
+        `SELECT r.seat_id FROM unnest($2::text[]) AS r(seat_id)
+           LEFT JOIN seats s ON s.event_id = $1::text AND s.seat_id = r.seat_id
+          WHERE s.state IS DISTINCT FROM 'free'`,
+        locked.eventId,
+        seatIds,
+      );
+      return rows.map((row) => row.seat_id).sort(compareSeatIds);
+    },
+
+    async insertHold(locked, { userId, seatIds, waitlistEntryId }): Promise<HoldView> {
+      // The order is fixed: the foreign keys need the hold first and the seats last, and T3 freezes a worker
+      // between the first and the third statement.
+      const [created] = await client.$queryRawUnsafe<{ id: string; expires_at: DbTime }[]>(
+        `INSERT INTO holds (event_id, user_id, created_at, expires_at, waitlist_entry_id)
+         VALUES ($1::text, $2::text, $3::timestamptz, $3::timestamptz + interval '10 minutes', $4::uuid)
+         RETURNING id::text AS id,
+                   to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at`,
+        locked.eventId,
+        userId,
+        locked.now,
+        waitlistEntryId,
+      );
+      if (!created) throw new Error('the hold was not inserted');
+      await client.$executeRawUnsafe(
+        `INSERT INTO hold_seats (hold_id, event_id, seat_id) SELECT $1::uuid, $2::text, unnest($3::text[])`,
+        created.id,
+        locked.eventId,
+        seatIds,
+      );
+      const taken = await client.$executeRawUnsafe(
+        `UPDATE seats SET state = 'held', hold_id = $1::uuid
+          WHERE event_id = $2::text AND seat_id = ANY($3::text[]) AND state IN ('free', 'handoff')`,
+        created.id,
+        locked.eventId,
+        seatIds,
+      );
+      if (taken !== seatIds.length) throw new Error('a seat was not available although the event lock is held');
+      return { holdId: created.id, seatIds: [...seatIds].sort(compareSeatIds), expiresAt: created.expires_at };
+    },
+
+    async releaseSeats(locked, holdId) {
+      const rows = await client.$queryRawUnsafe<{ section: Section; state: string }[]>(
+        `UPDATE seats s
+            SET hold_id = NULL,
+                state = CASE WHEN EXISTS (SELECT 1 FROM waitlist_entries w
+                                           WHERE w.event_id = s.event_id AND w.section = s.section
+                                             AND w.status = 'waiting')
+                             THEN 'handoff' ELSE 'free' END
+          WHERE s.event_id = $1::text AND s.hold_id = $2::uuid
+        RETURNING s.section, s.state`,
+        locked.eventId,
+        holdId,
+      );
+      return [...new Set(rows.filter((row) => row.state === 'handoff').map((row) => row.section))];
+    },
+
+    async endHold(locked, holdId, to) {
+      const ended = await client.$executeRawUnsafe(
+        `UPDATE holds SET status = $3::text, ended_at = $4::timestamptz
+          WHERE id = $1::uuid AND event_id = $2::text AND status = 'active'`,
+        holdId,
+        locked.eventId,
+        to,
+        locked.now,
+      );
+      if (ended !== 1) throw new Error('cannot end the hold: it is not active in this event');
+    },
+
+    async findWaitingSections(locked, userId) {
+      const rows = await client.$queryRawUnsafe<{ section: Section }[]>(
+        `SELECT DISTINCT section FROM waitlist_entries
+          WHERE event_id = $1::text AND user_id = $2::text AND status = 'waiting'`,
+        locked.eventId,
+        userId,
+      );
+      return rows.map((row) => row.section);
     },
   };
 }

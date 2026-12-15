@@ -5,3 +5,4 @@ export { getEvent } from './queries/event.js';
 export { getSeatMap } from './queries/seat-map.js';
 export { createInTransaction } from './transaction.js';
 export { isTemporaryDatabaseError } from './errors.js';
+export { createTx } from './tx.js';

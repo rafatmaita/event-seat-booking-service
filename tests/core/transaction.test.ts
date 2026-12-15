@@ -103,7 +103,8 @@ describe('work items', () => {
     const holdId = randomUUID();
     await db.query(
       `INSERT INTO holds (id, event_id, user_id, created_at, expires_at)
-       VALUES ($1, $2, 'someone', clock_timestamp(), clock_timestamp() + interval '10 minutes')`,
+       SELECT $1, $2, 'someone', t, t + interval '10 minutes'
+         FROM (SELECT clock_timestamp() AS t OFFSET 0) c`,
       [holdId, eventId],
     );
     await inTransaction(async (tx) => {

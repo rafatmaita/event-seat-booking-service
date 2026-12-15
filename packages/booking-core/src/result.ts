@@ -6,3 +6,9 @@ import type { ErrorCode } from '@booking/contracts';
  */
 export type Result<T> =
   { ok: true; value: T } | { ok: false; code: ErrorCode; message: string; unavailable?: string[] };
+
+/** The exact answer to a request: its status and the text sent to the client, as an idempotency record keeps it. */
+export interface StoredResponse {
+  status: number;
+  body: string;
+}

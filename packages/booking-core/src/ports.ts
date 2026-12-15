@@ -9,6 +9,13 @@ export interface LockedEvent {
   now: DbTime;
 }
 
+/** A hold as the rules and the API see it. `expiresAt` is database text, UTC, microseconds kept. */
+export interface HoldView {
+  holdId: string;
+  seatIds: string[];
+  expiresAt: DbTime;
+}
+
 /** What the rules need from storage, inside one transaction on one connection (SPEC section 4.1). */
 export interface Tx {
   lockIdempotencyKey(userId: string, key: string): Promise<void>;
@@ -22,6 +29,21 @@ export interface Tx {
     work: { cause: string; section: Section; correlationId: string | null },
   ): Promise<void>;
   completeWork(locked: LockedEvent, workKey: string): Promise<void>;
+
+  /** The user's active hold in this event. `overdue` means it ended at or before `locked.now`. */
+  findActiveHold(locked: LockedEvent, userId: string): Promise<{ holdId: string; overdue: boolean } | null>;
+  /** Every requested seat that is not `free`, sorted. A seat the event does not have counts as unavailable. */
+  findUnavailableSeats(locked: LockedEvent, seatIds: string[]): Promise<string[]>;
+  /** Inserts the hold, then its seats, then marks the seats `held`; `free` and `handoff` seats can be taken. */
+  insertHold(
+    locked: LockedEvent,
+    hold: { userId: string; seatIds: string[]; waitlistEntryId: string | null },
+  ): Promise<HoldView>;
+  /** Frees the hold's seats, or hands them off where someone waits. Returns the sections that became handoff. */
+  releaseSeats(locked: LockedEvent, holdId: string): Promise<Section[]>;
+  endHold(locked: LockedEvent, holdId: string, to: 'cancelled' | 'expired'): Promise<void>;
+  /** The sections where the user has a `waiting` entry. */
+  findWaitingSections(locked: LockedEvent, userId: string): Promise<Section[]>;
 }
 
 /** Runs `work` in one transaction: it commits when `work` returns and rolls back when it throws. */
