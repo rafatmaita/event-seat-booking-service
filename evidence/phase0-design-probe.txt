@@ -4,19 +4,21 @@
 # What this is NOT: evidence for T1-T5. Those need the real services and have not been run.
 # CONTROL lines run a deliberately broken variant and pass only when the defect is detected.
 
-# 2026-12-15 18:26 +03, Apple M5, macOS 27.2.1
+# 2026-12-15 18:41 +03, Apple M5, macOS 27.2.1. After the fixes from the design review.
 PostgreSQL 18.7 on aarch64-apple-darwin2
 PASS schema applies; seed gives 500 free seats; event instant - 2027-06-20 17:00:00Z = Sun 20:00 Amman
 PASS database itself rejects direct violations - 9 illegal writes refused
-PASS T1 model: 200 users, one seat, two pools - 1x201 199x409 in 94ms
-PASS T2 model: 50 confirm/expiry races around the deadline - confirm won 32, expiry won 18
+PASS T1 model: 200 users, one seat, two pools - 1x201 199x409 in 99ms
+PASS T2 model: 50 confirm/expiry races around the deadline - confirm won 31, expiry won 19
 PASS confirm sent before the deadline but unlocked after it is refused 
 PASS CONTROL same case with now() instead: the bug appears - late confirm wrongly accepted, so the test can detect it
 PASS T5 model: 20 parallel equal keys, then replay, reorder, conflict 
 PASS R7 gate: public request cannot take a released seat before the waitlist 
 PASS CONTROL without the gate: queue-jumper wins 
 PASS R7 order: first FITTING entry, adjacent seats, one offer each - six skipped, three+two served, one still waiting
-PASS T3 model: SIGKILL a worker process after its first write, then recover - rolled back, then redelivered to two workers: duplicate+done
-PASS random stress: 60 users, 2 API pools, 2 workers - 1500 rounds, 1299 holds, 1261 offers, 2 bookings, 0 violations, 0 deadlocks
+PASS R7 order: a waiter whose own hold is overdue keeps their turn 
+PASS CONTROL first design draft: the later entry wins 
+PASS T3 model: SIGKILL a worker process after its first write, then recover - rolled back, then redelivered to two workers: done+duplicate
+PASS random stress: 60 users, 2 API pools, 2 workers - 1500 rounds, 1284 holds, 1176 offers, 8 bookings, 0 violations, 0 deadlocks
 PASS CONTROL invariants.sql detects planted corruption - 2 found
 ALL PASSED

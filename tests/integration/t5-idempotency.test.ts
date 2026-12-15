@@ -63,5 +63,23 @@ describe('T5: the same key returns the same response', () => {
     expect(await rows('SELECT 1 FROM idempotency_records WHERE user_id = $1 AND key = $2', [user, lateKey])).toEqual([]);
   });
 
+  it('parallel copies of one request share one rate limit slot', async () => {
+    const [user, key] = [newUser('t5s'), randomUUID()];
+    await mustHold(eventId, user, ['A-7-1']); // slot 1
+    for (let i = 2; i <= 9; i++) await hold(eventId, user, ['A-7-2']); // slots 2 to 9
+    const copies = await Promise.all(Array.from({ length: 6 }, () => hold(eventId, user, ['A-7-2'], key))); // slot 10, once
+    expect(copies.map((r) => r.status)).toEqual(Array(6).fill(409));
+    expect(new Set(copies.map((r) => r.text)).size).toBe(1);
+    expect((await hold(eventId, user, ['A-7-2'])).status).toBe(429);
+  });
+
+  it('a validation error is the first response too: it replays, and the key cannot be reused', async () => {
+    const [user, key] = [newUser('t5v'), randomUUID()];
+    const first = await hold(eventId, user, [], key);
+    expect(first.status).toBe(400);
+    expect((await hold(eventId, user, [], key)).text).toBe(first.text);
+    expect((await hold(eventId, user, ['A-8-1'], key)).status).toBe(422);
+  });
+
   afterAll(() => expectNoViolations(eventId));
 });

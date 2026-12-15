@@ -111,6 +111,40 @@ describe('R7: released seats go to the waitlist', () => {
   });
 });
 
+describe('R7 edge cases', () => {
+  it('a waiting user whose own hold is overdue but unprocessed still keeps their turn', async () => {
+    await fillSection('D', ['D-1-1']);
+    const [owner, first, second] = [newUser('owner'), newUser('first'), newUser('second')];
+    const ownerHold = await mustHold(eventId, owner, ['D-1-1']);
+    const firstHold = await mustHold(eventId, first, ['A-1-1']);
+    await joinWaitlist(eventId, first, 'D', 1);
+    await joinWaitlist(eventId, second, 'D', 1);
+    await expireIn(firstHold, 0);
+    // The hold is overdue, but its expiry work is delayed: exactly what a slow or restarted worker looks like.
+    await rows(`UPDATE outbox SET available_at = clock_timestamp() + interval '5 seconds' WHERE work_key = $1 AND completed_at IS NULL`, [`hold.expire:${firstHold}`]);
+    if ((await rows('SELECT status FROM holds WHERE id = $1', [firstHold]))[0].status !== 'active') return; // worker was faster
+    await cancel(ownerHold, owner);
+    await waitUntilQuiet(eventId);
+    expect((await offerOf(first))?.seatIds).toEqual(['D-1-1']);
+    expect(await offerOf(second)).toBeNull();
+  });
+
+  it.each(['cancel', 'expiry'])('a holder who also waits in the same section is served after %s', async (how) => {
+    await fillSection('B', ['B-1-1']);
+    const user = newUser('both');
+    const holdId = await mustHold(eventId, user, ['B-1-1']);
+    await joinWaitlist(eventId, user, 'B', 1);
+    if (how === 'cancel') expect((await cancel(holdId, user)).status).toBe(204);
+    else await expireIn(holdId, 20);
+    const offer = await waitFor('the offer', async () => {
+      const current = await offerOf(user);
+      return current?.fromWaitlist && current;
+    });
+    expect(offer.seatIds).toEqual(['B-1-1']);
+    expect((await me(user)).body.waitlist).toMatchObject([{ section: 'B', count: 1, status: 'offered', position: null }]);
+  });
+});
+
 describe('waitlist endpoints', () => {
   it('one waiting entry per section; leaving is safe to repeat and private to its owner', async () => {
     const [user, other] = [newUser('w'), newUser('x')];

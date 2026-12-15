@@ -41,6 +41,7 @@ CREATE TABLE holds (
   CONSTRAINT hold_lasts_ten_minutes CHECK (expires_at = created_at + interval '10 minutes'),  -- R4
   CONSTRAINT hold_ended_at_matches  CHECK ((status = 'active') = (ended_at IS NULL)),
   UNIQUE (id, status),
+  UNIQUE (id, event_id),
   UNIQUE (event_id, user_id, id),
   FOREIGN KEY (event_id, user_id, waitlist_entry_id) REFERENCES waitlist_entries (event_id, user_id, id)
 );
@@ -82,10 +83,11 @@ CREATE TABLE seats (
 
 -- Historical membership: which seats a hold or booking covered, kept after release.
 CREATE TABLE hold_seats (
-  hold_id  uuid NOT NULL REFERENCES holds (id),
+  hold_id  uuid NOT NULL,
   event_id text NOT NULL,
   seat_id  text NOT NULL,
   PRIMARY KEY (hold_id, event_id, seat_id),
+  FOREIGN KEY (hold_id, event_id) REFERENCES holds (id, event_id),               -- no seats from another event
   FOREIGN KEY (event_id, seat_id) REFERENCES seats (event_id, seat_id)
 );
 CREATE TABLE booking_seats (
@@ -124,7 +126,7 @@ CREATE INDEX idempotency_expiry ON idempotency_records (expires_at);
 -- transaction as the business effect, so "published but never processed" stays visible.
 CREATE TABLE outbox (
   id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),             -- AMQP messageId, stable across retries
-  work_key        text        NOT NULL UNIQUE,                                   -- hold.expire:<holdId> | waitlist.allocate:<causeHoldId>:<section>
+  work_key        text        NOT NULL UNIQUE,                                   -- hold.expire:<holdId> | waitlist.allocate:<cause>:<section>
   type            text        NOT NULL CHECK (type IN ('hold.expire','waitlist.allocate')),
   schema_version  int         NOT NULL DEFAULT 1,
   event_id        text        NOT NULL,
@@ -133,7 +135,7 @@ CREATE TABLE outbox (
   created_at      timestamptz NOT NULL,
   available_at    timestamptz NOT NULL,
   claimed_until   timestamptz,
-  attempts        int         NOT NULL DEFAULT 0,
+  resend_count    int         NOT NULL DEFAULT 0,                                -- raised only by the reconciler
   published_at    timestamptz,
   completed_at    timestamptz,
   last_error      text

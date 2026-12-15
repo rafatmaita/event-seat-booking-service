@@ -49,6 +49,7 @@ describe('creating a hold', () => {
     const response = await hold(eventId, user, ['A-1-3', 'A-1-2', 'A-1-1']);
     expect(codeOf(response)).toEqual([409, 'SEAT_UNAVAILABLE']);
     expect(response.body.error.unavailable).toEqual(['A-1-1', 'A-1-2']);
+    expect(response.body.unavailable).toEqual(['A-1-1', 'A-1-2']); // the contract does not say where, so both
     expect(await rows(`SELECT state FROM seats WHERE event_id = $1 AND seat_id = 'A-1-3'`, [eventId])).toEqual([{ state: 'free' }]);
   });
 
@@ -135,8 +136,17 @@ describe('identity', () => {
     expect(await rows('SELECT user_id FROM holds WHERE id = $1', [holdId])).toEqual([{ user_id: user }]);
   });
 
-  it('health reports both connections', async () => {
-    const health = await request('GET', '/health', { user: newUser('health') });
+  it('names sent as latin1 bytes stay different people', async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const raw = (name: string) => request('POST', `/events/${eventId}/waitlist`, {
+      headers: { 'X-User-Id': `${name}-${suffix}` }, body: { section: 'E', count: 1 } });
+    expect((await raw('José')).status).toBe(201);
+    expect((await raw('Josè')).status).toBe(201);
+    expect((await raw('José')).status).toBe(409);
+  });
+
+  it.each([['with', newUser('health')], ['without', undefined]])('health reports both connections %s a user', async (_name, user) => {
+    const health = await request('GET', '/health', { user });
     expect([health.status, health.body]).toMatchObject([200, { status: 'ok', database: 'up', redis: 'up' }]);
   });
 });

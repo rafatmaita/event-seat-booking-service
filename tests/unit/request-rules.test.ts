@@ -27,8 +27,12 @@ describe('parseUserId(rawHeader): string | null', () => {
     expect(parseUserId(asNodeReceivesIt('رفعت'))).toBe('رفعت');
     expect(parseUserId(asNodeReceivesIt('ر'.repeat(50)))).toBe('ر'.repeat(50));
   });
-  it('rejects missing, blank, over-long and undecodable values', () => {
-    for (const raw of [undefined, '', '   ', 'x'.repeat(51), asNodeReceivesIt('ر'.repeat(51)), '\xff\xfe']) {
+  it('keeps names that are not valid UTF-8 as latin1, so different people stay different', () => {
+    expect(parseUserId('Jos\xe9')).toBe('José');
+    expect(parseUserId('Jos\xe8')).toBe('Josè');
+  });
+  it('rejects missing, blank and over-long values', () => {
+    for (const raw of [undefined, '', '   ', 'x'.repeat(51), asNodeReceivesIt('ر'.repeat(51))]) {
       expect(parseUserId(raw)).toBeNull();
     }
   });
