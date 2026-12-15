@@ -74,4 +74,8 @@ describe('parseUserId', () => {
     expect(parseUserId(asNodeReceivesIt('😀'.repeat(50)))).toBe('😀'.repeat(50));
     expect(parseUserId(asNodeReceivesIt('😀'.repeat(51)))).toBeNull();
   });
+  it('keeps a leading byte order mark, so the name stays a different user', () => {
+    expect(parseUserId(asNodeReceivesIt('\uFEFFJosé'))).toBe('\uFEFFJosé');
+    expect(parseUserId(asNodeReceivesIt('\uFEFFJosé'))).not.toBe(parseUserId(asNodeReceivesIt('José')));
+  });
 });

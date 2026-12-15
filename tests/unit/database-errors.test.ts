@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { isTemporaryDatabaseError } from '../../packages/database/src/errors.js';
+
+/** Shaped like what Prisma 7 with the pg adapter threw while the server was stopped (observed, not invented). */
+const prismaRawQueryFailed = (cause: object) =>
+  Object.assign(new Error('Raw query failed'), {
+    name: 'PrismaClientKnownRequestError',
+    code: 'P2010',
+    meta: { driverAdapterError: { name: 'DriverAdapterError', cause } },
+  });
+
+describe('isTemporaryDatabaseError', () => {
+  it.each([
+    ['server not reachable', prismaRawQueryFailed({ kind: 'DatabaseNotReachable', host: 'postgres', port: 5432 })],
+    ['lock timeout', prismaRawQueryFailed({ kind: 'postgres', code: '55P03' })],
+    ['server shutting down', prismaRawQueryFailed({ kind: 'postgres', code: '57P01' })],
+    ['too many connections', prismaRawQueryFailed({ kind: 'TooManyConnections' })],
+    ['pool timeout', Object.assign(new Error('Timed out fetching a connection'), { code: 'P2024' })],
+    ['transaction timeout', Object.assign(new Error('Transaction API error'), { code: 'P2028' })],
+    ['connection reset', Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })],
+    ['lost connection without any code', new Error('Client has encountered a connection error and is not queryable')],
+    ['pg reports a terminated connection', new Error('Connection terminated unexpectedly')],
+    ['wrapped in another error', new Error('outer', { cause: new Error('Connection terminated unexpectedly') })],
+  ])('%s is temporary', (_name, error) => {
+    expect(isTemporaryDatabaseError(error)).toBe(true);
+  });
+
+  it.each([
+    ['division by zero', prismaRawQueryFailed({ kind: 'postgres', code: '22012' })],
+    ['unique violation', prismaRawQueryFailed({ kind: 'UniqueConstraintViolation' })],
+    ['a plain error', new Error('boom')],
+    ['a string', 'Connection terminated unexpectedly'],
+    ['nothing', undefined],
+  ])('%s is not temporary', (_name, error) => {
+    expect(isTemporaryDatabaseError(error)).toBe(false);
+  });
+});

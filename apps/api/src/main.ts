@@ -1,5 +1,4 @@
 import 'reflect-metadata';
-import type { Server } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger } from 'nestjs-pino';
@@ -17,6 +16,6 @@ app.enableShutdownHooks();
 await app.listen(config.port, '0.0.0.0');
 
 // Longer than Nginx's 60 s upstream keep-alive, or Nginx can send a request on a connection that was just closed.
-const server = app.getHttpServer() as Server;
+const server = app.getHttpServer();
 server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;

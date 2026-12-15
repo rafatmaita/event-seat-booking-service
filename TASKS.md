@@ -274,7 +274,7 @@ export function getSeatMap(db: Database, eventId: string, viewerId: string): Pro
 
 ### D01: Transaction, lock and clock helpers
 
-**Priority** P0 · **Depends on** C01 · **Covers** R4, R5 (clock), R10 (work items) · **Status:** planned
+**Priority** P0 · **Depends on** C01 · **Covers** R4, R5 (clock), R10 (work items) · **Status:** tested
 
 **Files**
 - Create: `packages/booking-core/src/{ports,result}.ts`, `packages/database/src/{transaction,tx,errors}.ts`
@@ -303,15 +303,15 @@ export function isTemporaryDatabaseError(error: unknown): boolean;       // time
 ```
 Later tasks add named operations to `Tx` ("**Adds to `Tx`**") and their SQL to `packages/database/src/tx.ts`. `locked` as an argument shows that the event lock is held.
 
-- [ ] Write `tests/core/transaction.test.ts`:
+- [x] Write `tests/core/transaction.test.ts`:
   - `the clock is read after the lock is granted`: hold the lock with `lockEvent` from `tests/support/db.ts`, start a transaction that calls `tx.lockEvent`, wait 300 ms, note `clock_timestamp()`, unlock; the returned `now` is later than the noted time.
   - `a lock that cannot be obtained is a temporary error`: with the lock held for 11 s, the call rejects after about 10 s and `isTemporaryDatabaseError` is true (test timeout 20 s).
   - `work with the same key is inserted once`: two `enqueueAllocation` calls with the same cause and section leave one row with `work_key = 'waitlist.allocate:<cause>:<section>'`.
-- [ ] Run `npm run test:core -- transaction`. Expected: fails, functions not defined.
-- [ ] Implement. `tx.lockEvent` must send the exact raw text `SELECT 1 FROM events WHERE id = $1 FOR NO KEY UPDATE`, because T2 looks for it in `pg_stat_activity`. Set Prisma's transaction limits explicitly (`maxWait` 10 s, `timeout` 20 s): its short defaults would fail requests that are only queueing in T1. Set READ COMMITTED explicitly.
-- [ ] Map temporary database errors to 503 `SERVICE_UNAVAILABLE` and everything else unexpected to 500 `INTERNAL_ERROR` in the error filter.
-- [ ] Run the file again. Expected: pass.
-- [ ] Commit: `feat: add event locking, database clock and work items`
+- [x] Run `npm run test:core -- transaction`. Expected: fails, functions not defined.
+- [x] Implement. `tx.lockEvent` must send the exact raw text `SELECT 1 FROM events WHERE id = $1 FOR NO KEY UPDATE`, because T2 looks for it in `pg_stat_activity`. Set Prisma's transaction limits explicitly (`maxWait` 10 s, `timeout` 20 s): its short defaults would fail requests that are only queueing in T1. Set READ COMMITTED explicitly.
+- [x] Map temporary database errors to 503 `SERVICE_UNAVAILABLE` and everything else unexpected to 500 `INTERNAL_ERROR` in the error filter.
+- [x] Run the file again. Expected: pass.
+- [x] Commit: `feat: add event locking, database clock and work items`
 
 ### D02: Create a hold (T1)
 
