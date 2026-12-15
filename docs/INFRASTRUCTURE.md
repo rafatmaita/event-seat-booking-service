@@ -6,7 +6,7 @@ Design only: no `compose.yaml` or Dockerfile exists. Images, ports and the host 
 
 | Service | Waits for | Health check (proposed) |
 |---|---|---|
-| `postgres` | nothing | `pg_isready -U booking -d booking` |
+| `postgres` | nothing | `pg_isready -h 127.0.0.1 -U booking -d booking` |
 | `redis` | nothing | `redis-cli ping` |
 | `rabbitmq` | nothing | `rabbitmq-diagnostics -q ping` |
 | `migrate` | `postgres` healthy | none; success is exit code 0. Stops if the encoding is not UTF-8 ([SPEC section 9](../SPEC.md#9-setup-and-topology)) |
