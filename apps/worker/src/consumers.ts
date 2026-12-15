@@ -47,7 +47,8 @@ export function superviseConsumers(
       return false;
     }
     // Without a listener a channel error (a failed declare closes it with one) would throw and end the process.
-    channel.on('error', (error: Error) => log.warn(describeError(error), 'consumer channel error while starting'));
+    const onError = (error: Error): void => log.warn(describeError(error), 'consumer channel error while starting');
+    channel.on('error', onError);
     let started: Consumers;
     try {
       await declareTopology(channel);
@@ -59,6 +60,7 @@ export function superviseConsumers(
       await channel.close().catch(() => {});
       throw error;
     }
+    channel.off('error', onError); // `startConsumers` has a listener of its own from here on
     // The await above took time: stop() or a reconnect may have happened, and then this set must not survive.
     if (stopping || owner !== generation) {
       retire(started);

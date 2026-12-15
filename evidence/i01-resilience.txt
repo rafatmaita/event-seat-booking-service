@@ -1,0 +1,129 @@
+I01: failure windows that T1-T5 do not reach.
+Everything below was run for real on this machine against the Compose stack of this project.
+
+Notes on what the tests do and do not show
+- No test hook exists in the worker. The state a relay that died at a chosen moment leaves behind is only a row in
+  `outbox`, so relay-crash.test.ts writes that row by SQL.
+  * Case 1 (died after claiming) keeps the workers RUNNING. The row is written in one statement while it is not yet
+    due, so the live relay meets exactly what a dead one leaves. With killed workers the 2 s lease cannot be measured:
+    starting a worker container takes about 1.8 s, so the lease would be over before the relay's first round. This
+    deviates from "while the workers are killed"; cases 2 and 3 do kill the workers first.
+  * Case 2 (died after the broker confirmed) holds the event lock while the workers start, so that the consumer cannot
+    finish before the relay has sent its own copy: two copies of the message are delivered. The test asserts that the
+    relay's copy was sent (`published_at` set).
+- "work survives a kill at any moment" kills the two worker containers with `docker kill -s SIGKILL`, aimed 0 to 600 ms
+  after the release commits. Work completes about 170-220 ms after the release, so most kills find it complete. A kill
+  exactly between commit and ack cannot be forced from outside and is NOT claimed. T3's first test (kill while the
+  worker waits on a seat row, before commit) covers the kill before the commit.
+- The poison test checks the dead letter's headers: reason `delivery_limit` and delivery count 6 (and after 90 s),
+  against reason `rejected` for the unknown version.
+
+== Final run on the final code: npm run test:resilience ==
+ ✓ |resilience| tests/resilience/crash-before-ack.test.ts > R10: a delivery whose work is already committed > duplicates are acknowledged, not retried into the DLQ 46785ms
+kills 10, found the work already completed: 8, not yet: 2; kill aimed 286 307 575 586 485 458 503 430 60 443 ms after the release; work completed 199 not yet 216 206 183 171 166 205 not yet 195 ms after it
+ ✓ |resilience| tests/resilience/crash-before-ack.test.ts > R10: a delivery whose work is already committed > work survives a kill at any moment 131980ms
+ ✓ |resilience| tests/resilience/poison-message.test.ts > R10: messages that cannot be handled end in the dead-letter queue, and nothing is lost > an unknown version goes straight to the DLQ 1404ms
+dead-lettered after 90710 ms: {"x-acquired-count":6,"x-death":[{"count":1,"reason":"delivery_limit","queue":"waitlist.allocate","time":{"!":"timestamp","value":1797370108},"exchange":"booking.commands.v1","routing-keys":["waitlist.allocate"]}],"x-delivery-count":6,"x-first-death-exchange":"booking.commands.v1","x-first-death-que
+ ✓ |resilience| tests/resilience/poison-message.test.ts > R10: messages that cannot be handled end in the dead-letter queue, and nothing is lost > a message that keeps failing stops after the delivery limit, then recovers 92922ms
+the hold on another seat waited 5022 ms for the frozen worker's event lock
+ ✓ |resilience| tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a frozen worker cannot block sales 29055ms
+the request was answered with 503 while the lock was held for 12 s
+ ✓ |resilience| tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a request that cannot get the lock returns 503 and changes nothing 13357ms
+ ✓ |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > died after claiming, before publishing: nothing happens until the lease ends, then the hold expires once 4933ms
+ ✓ |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > died after the broker confirmed, before recording it: the message exists and the row looks unpublished 5441ms
+ ✓ |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > message lost after it was recorded as published: it is sent again once, after 60 s 11614ms
+ Test Files  4 passed (4)
+      Tests  9 passed (9)
+
+== Mutation checks: break the rule, see the test fail ==
+Each mutation was applied to the source, the images were rebuilt (`docker compose up -d --build --wait`), the named tests run, and the source restored from a copy. Afterwards `git diff` of apps/ and packages/ showed no change from the committed code, and the images were rebuilt from the clean code.
+
+-- Mutation 1: relay-crash: died after claiming
+Change: packages/database/src/outbox.ts, claimDue: the line `AND (claimed_until IS NULL OR claimed_until <= clock_timestamp())` removed (a relay that ignores the lease)
+ × |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > died after claiming, before publishing: nothing happens until the lease ends, then the hold expires once 2429ms
+   → expected 'expired' to be 'active' // Object.is equality
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 'expired' to be 'active' // Object.is equality
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 skipped (3)
+
+-- Mutation 2: relay-crash: message lost after it was recorded as published
+Change: packages/database/src/maintenance.ts, resendStuckWork: `WHERE false AND ...` (the reconciler never re-sends)
+ × |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > message lost after it was recorded as published: it is sent again once, after 60 s 71670ms
+   → timed out after 60000 ms waiting for the hold to expire
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+Error: timed out after 60000 ms waiting for the hold to expire
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 skipped (3)
+
+-- Mutation 3: poison-message: unknown version
+Change: apps/worker/src/handle-delivery.ts: an unreadable message throws (retried) instead of returning 'dead-letter'
+ × |resilience| tests/resilience/poison-message.test.ts > R10: messages that cannot be handled end in the dead-letter queue, and nothing is lost > an unknown version goes straight to the DLQ 6389ms
+   → no dead letter for message e986464d-3a14-4236-a361-25e7556a6a69 after 5000 ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+Error: no dead letter for message e986464d-3a14-4236-a361-25e7556a6a69 after 5000 ms
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+
+-- Mutation 4: poison-message: keeps failing
+Change: packages/messaging/src/consumer.ts: a failed delivery uses basic.nack(requeue) instead of basic.reject(requeue)
+ × |resilience| tests/resilience/poison-message.test.ts > R10: messages that cannot be handled end in the dead-letter queue, and nothing is lost > a message that keeps failing stops after the delivery limit, then recovers 161799ms
+   → no dead letter for message 4145cc61-fc27-4214-a0f1-c53ef0cc5350 after 150000 ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+Error: no dead letter for message 4145cc61-fc27-4214-a0f1-c53ef0cc5350 after 150000 ms
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+
+-- Mutation 5: relay-crash: died after the broker confirmed; crash-before-ack: duplicates
+Change: apps/worker/src/handle-delivery.ts: a delivery whose work is already completed throws instead of being acknowledged
+ × |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > died after the broker confirmed, before recording it: the message exists and the row looks unpublished 5428ms
+   → expected 'Error' to be null
+ × |resilience| tests/resilience/crash-before-ack.test.ts > R10: a delivery whose work is already committed > duplicates are acknowledged, not retried into the DLQ 46751ms
+   → expected 11 to be 1 // Object.is equality
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 11 to be 1 // Object.is equality
+AssertionError: expected 'Error' to be null
+ Test Files  2 failed (2)
+      Tests  2 failed | 3 skipped (5)
+
+-- Mutation 6: crash-before-ack: kill at any moment
+Change: packages/messaging/src/consumer.ts: the ack is sent before the handler runs, AND the reconciler's re-send is switched off (two changes, so that lost work cannot be rescued by the re-send)
+ × |resilience| tests/resilience/crash-before-ack.test.ts > R10: a delivery whose work is already committed > work survives a kill at any moment 172316ms
+   → timed out after 120000 ms waiting for background work to finish
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+Error: timed out after 120000 ms waiting for background work to finish
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+
+-- Mutation 7: frozen-worker: a frozen worker cannot block sales
+Change: packages/database/src/client.ts: idle_in_transaction_session_timeout 0
+ × |resilience| tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a frozen worker cannot block sales 142804ms
+   → expected 503 to be 201 // Object.is equality
+   → Hook timed out in 120000ms.
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 503 to be 201 // Object.is equality
+     61|     const waitedMs = Date.now() - started;
+     62|     console.log(`the hold on another seat waited ${waitedMs} ms for th…
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+
+-- Mutation 8: frozen-worker: cannot get the lock (first version of the test)
+Change: packages/database/src/client.ts: lock_timeout 0. RESULT: THE TEST PASSED. It waited for the response before releasing the lock, so it could not tell a 10 s lock timeout from the 15 s statement timeout (AI_MISTAKES 21). The test was fixed; see mutation 9.
+Output of that first run (test passed): ✓ ... a request that cannot get the lock returns 503 and changes nothing 16454ms, Tests 1 passed
+
+-- Mutation 9: frozen-worker: cannot get the lock (fixed test)
+Change: same change as mutation 8, run again on the fixed test: lock released after 12 s by a timer
+the request was answered with 201 while the lock was held for 12 s
+ × |resilience| tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a request that cannot get the lock returns 503 and changes nothing 13410ms
+   → expected 201 to be 503 // Object.is equality
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 201 to be 503 // Object.is equality
+     88|     console.log(`the request was answered with ${response.status} whil…
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+
+Baseline of the fixed lock test on clean code:
+the request was answered with 503 while the lock was held for 12 s
+ ✓ |resilience| tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a request that cannot get the lock returns 503 and changes nothing 13409ms
+ Test Files  1 passed (1)
+      Tests  1 passed | 1 skipped (2)

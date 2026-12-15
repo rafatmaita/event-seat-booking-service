@@ -628,7 +628,7 @@ freeLeftoverSeats(locked: LockedEvent, section: Section): Promise<void>;
 
 ### I01: Failure windows that T1–T5 do not reach
 
-**Priority** P0 · **Depends on** F02 · **Covers** R10, R7, R5 · **Status:** planned
+**Priority** P0 · **Depends on** F02 · **Covers** R10, R7, R5 · **Status:** tested
 
 **Files**
 - Create: `tests/support/services.ts`, `tests/resilience/{relay-crash,poison-message,frozen-worker,crash-before-ack}.test.ts`
@@ -643,22 +643,22 @@ export const unpauseServices: (names: string[]) => Promise<void>;
 ```
 Every file restores all services in `afterAll`, even after a failure.
 
-- [ ] `relay-crash.test.ts`. No test hook exists in the worker, so the state a dead relay leaves behind is written by SQL while the workers are killed. Say so in a comment and in the evidence.
+- [x] `relay-crash.test.ts`. No test hook exists in the worker, so the state a dead relay leaves behind is written by SQL while the workers are killed. Say so in a comment and in the evidence.
   - `died after claiming, before publishing`: overdue hold, `claimed_until` 2 s ahead, `published_at` null; start the workers; the hold expires once, after the lease ends.
   - `died after the broker confirmed, before recording it`: the same row, and the test publishes the message itself; the hold expires once, the row has one `completed_at`, and `expectNoViolations` holds.
   - `message lost after it was recorded as published`: `published_at` 80 s ago and no message; it is sent again, and `resend_count` is 1.
-- [ ] `poison-message.test.ts`
+- [x] `poison-message.test.ts`
   - `an unknown version goes straight to the DLQ`: publish `schemaVersion: 99` with a new `messageId`; it appears in `booking.dlq` within 5 s.
   - `a message that keeps failing stops after the delivery limit, then recovers`: the test locks one seat row, so each allocation attempt fails at the 10 s lock timeout; within 150 s the message is in `booking.dlq`; after the lock is released, the reconciler re-sends the work and the waiter gets exactly one offer. Test timeout 12 minutes.
   - Read the DLQ with `get` and put back every message that is not the test's own.
-- [ ] `crash-before-ack.test.ts`
+- [x] `crash-before-ack.test.ts`
   - `duplicates are acknowledged, not retried into the DLQ`: repeat T3's duplicate delivery, wait 45 s (longer than all five retry delays together), then assert that `booking.dlq` did not grow. T3 itself looks after one second, so it sees a message refused at once, but a failing handler only through `last_error`.
   - `work survives a kill at any moment`: 10 rounds; each releases seats to a waiter and kills both workers with SIGKILL at a random moment in the next 600 ms, then starts them. Each round ends with exactly one offer and no violations. Record how many kills found the work already completed; a kill exactly between commit and ack cannot be forced from outside, so do not claim it.
-- [ ] `frozen-worker.test.ts`
+- [x] `frozen-worker.test.ts`
   - `a frozen worker cannot block sales`: freeze an allocation on a locked seat as T3 does, pause both worker containers, release the seat; a new hold on another seat returns 201 within 10 s; after unpausing, the waiter gets one offer.
   - `a request that cannot get the lock returns 503 and changes nothing`: hold the event lock for 12 s; the hold request returns 503 `SERVICE_UNAVAILABLE`, and no hold row exists for the user.
-- [ ] Run `npm run test:resilience`. These test behaviour that already exists, so they may pass the first time. Prove each can fail: break the rule it covers (for example, use `nack` in place of `reject`), see it fail, restore the code, and note the result in `evidence/`.
-- [ ] Commit: `test: cover relay crashes, poison messages and frozen workers`
+- [x] Run `npm run test:resilience`. These test behaviour that already exists, so they may pass the first time. Prove each can fail: break the rule it covers (for example, use `nack` in place of `reject`), see it fail, restore the code, and note the result in `evidence/`.
+- [x] Commit: `test: cover relay crashes, poison messages and frozen workers`
 
 ### G02: Error contract, API documentation and logs
 

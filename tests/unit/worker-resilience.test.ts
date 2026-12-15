@@ -1,6 +1,6 @@
 import { startRelay } from '@booking/messaging';
 import { startHeartbeat, startLoop } from '@booking/worker';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -81,9 +81,15 @@ it('a heartbeat file that cannot be written is logged once, and again only when 
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^error: /);
 
+    mkdirSync(join(dir, 'missing-directory'));
+    beat();
+    beat();
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/^info: /);
+
     const working = startHeartbeat(join(dir, 'beat'), log);
     working.beat();
-    expect(lines).toHaveLength(1); // a file that never failed says nothing
+    expect(lines).toHaveLength(2); // a file that never failed says nothing
   } finally {
     rmSync(dir, { recursive: true });
   }
