@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { WORK_QUEUES } from '@booking/messaging';
+import { COMMANDS_EXCHANGE, WORK_QUEUES } from '@booking/messaging';
 import { superviseConsumers } from '@booking/worker';
 import { connect } from 'amqplib';
 import type { ChannelModel, ConfirmChannel } from 'amqplib';
@@ -135,5 +135,28 @@ describe('superviseConsumers', () => {
     expect(await consumerCounts()).toEqual([0, 0]);
     await sleep(500);
     expect(opened).toHaveLength(3);
+  });
+
+  it('a declare that fails closes only its own channel: the connection and a publisher channel stay alive', async () => {
+    // Attempt 1 is the publisher's channel, attempt 2 the supervisor's: its declare is refused by the broker.
+    connection = await connectWith((attempt, channel) => {
+      if (attempt !== 2) return;
+      const assertExchange = channel.assertExchange.bind(channel);
+      // The exchange exists as a direct one, so asking for a fanout closes this channel with PRECONDITION_FAILED.
+      channel.assertExchange = (_name, _type, options) => assertExchange(COMMANDS_EXCHANGE, 'fanout', options);
+    });
+    const publisher = await connection.createConfirmChannel();
+    supervisor = superviseConsumers(4, () => Promise.resolve('ack'), log, { reopenDelayMs: 100 });
+
+    await expect(supervisor.onConnection(connection)).rejects.toThrow();
+    await sleep(300); // an 'error' event with no listener would end the process in this time
+
+    expect(opened[1]!.connection).toBe(opened[0]!.connection);
+    publisher.sendToQueue(queue, Buffer.from(JSON.stringify({ n: randomUUID() })));
+    await publisher.waitForConfirms();
+    const other = await connection.createChannel();
+    expect((await other.checkQueue(queue)).messageCount).toBe(1);
+    await other.close();
+    expect(await consumerCounts()).toEqual([0, 0]);
   });
 });

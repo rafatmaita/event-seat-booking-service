@@ -84,8 +84,13 @@ describe('connectBroker', () => {
     const url = new URL(env.amqpUrl);
     url.password = 'wrong-password-for-test';
     const before = lines.length;
-    const attempt = connectBroker({ url: url.toString(), log, connectTimeoutMs: 2000 });
-    attempt.catch(() => {}); // it never resolves; it is left retrying in the background
+    const stop = new AbortController();
+    // It retries for ever, so the test ends it: otherwise it would go on logging into the next tests' output.
+    const attempt = connectBroker({ url: url.toString(), log, connectTimeoutMs: 2000, signal: stop.signal });
+    const ended = attempt.then(
+      () => 'connected',
+      () => 'stopped',
+    );
     await until(() => lines.slice(before).some((line) => line.message === 'broker connection attempt failed'), 'a log');
     const text = JSON.stringify(lines.slice(before));
     expect(text).toContain('"code":403');
@@ -93,6 +98,14 @@ describe('connectBroker', () => {
     expect(text).not.toContain('wrong-password-for-test');
     expect(text).not.toContain(url.username);
     expect(text).not.toContain(url.host);
+
+    stop.abort();
+    expect(
+      await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve('still retrying'), 3000))]),
+    ).toBe('stopped');
+    const afterStop = lines.length;
+    await new Promise((resolve) => setTimeout(resolve, 1500)); // longer than the retry delay
+    expect(lines.length).toBe(afterStop);
   });
 
   it('reports a returned publish and publishes again after the queue binding was deleted', async () => {

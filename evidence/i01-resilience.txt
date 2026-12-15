@@ -1,0 +1,177 @@
+I01: failure windows that T1-T5 do not reach.
+Everything below was run for real on this machine against the Compose stack of this project.
+
+Notes on what the tests do and do not show
+- No test hook exists in the worker. The state a relay that died at a chosen moment leaves behind is only a row in
+  `outbox`, so relay-crash.test.ts writes that row by SQL.
+  * Case 1 (died after claiming) keeps the workers RUNNING. The row is written in one statement while it is not yet
+    due, so the live relay meets exactly what a dead one leaves. With killed workers the 2 s lease cannot be measured:
+    starting a worker container takes about 1.8 s, so the lease would be over before the relay's first round. This
+    deviates from "while the workers are killed"; cases 2 and 3 do kill the workers first.
+  * Case 2 (died after the broker confirmed) holds the event lock while the workers start, so that the consumer cannot
+    finish before the relay has sent its own copy: two copies of the message are delivered. The test asserts that the
+    relay's copy was sent (`published_at` set).
+- "work survives a kill at any moment" kills the two worker containers with `docker kill -s SIGKILL`, aimed 0 to 600 ms
+  after the release row is created (every second round only 0 to 250 ms, because work is completed within about 200 ms).
+  The moment of death is MEASURED, not assumed: `docker inspect` State.FinishedAt of each container is compared with
+  the outbox row's created_at. Both are on the clock of the Docker VM (the database runs in it too); the test also
+  measures the offset between that clock and the test machine's clock for the one place where it compares with a time
+  taken on the host (the moment the cancel request returned). The lead time of the kill command is measured on each
+  round from that landing time and used for the next round; the first round uses a guess, so the first one or two rounds
+  of a run can land before the release. A round whose first container died before the cancel had returned (so before
+  the release had committed), or whose last container died later than 650 ms after the row was created, is still
+  checked for lost work but NOT counted. The test goes on until 10 kills are counted and at least one of them took
+  effect before the work was completed (at most 40 rounds), and then asserts both. A kill exactly between commit and ack
+  cannot be forced from outside and is NOT claimed; a kill after a worker had received the message and before the work
+  was completed (sent to the broker, not completed, both containers dead) was seen in 1 of 10 counted kills in the run
+  below and in 1 of 39 in another clean run, so this test finds a bug that loses work in that window only by chance (see
+  mutation 6). T3's first test (kill while the worker waits on a seat row, before commit) covers that deterministically.
+  The earlier version of this test printed aimed times as "ms after the release" and counted two kills as "not yet";
+  an independent check (API log of the 204 against RabbitMQ's "client unexpectedly closed TCP connection") showed the
+  kills had landed 100-190 ms earlier than aimed, one of ten before the release. That was wrong evidence and is replaced.
+- The poison test checks the dead letter's headers: reason `delivery_limit` and delivery count 6 (and after 90 s),
+  against reason `rejected` for the unknown version.
+
+== Final run on the final code (source of apps/ and packages/ unchanged from the committed code, images rebuilt from it) ==
+-- npm run test:resilience (all four files; the default reporter prints no console output):
+ Test Files  4 passed (4)
+      Tests  9 passed (9)
+   Start at  01:24:40
+   Duration  357.34s (tests 100%)
+
+-- the same code, crash-before-ack.test.ts alone with --reporter=verbose, to see the printed landing times
+(measured from State.FinishedAt; times are ms after the release row was created, database clock):
+counted kills 10, took effect before the work was completed: 6, after: 4 (of which sent to the broker and not completed: 1); not counted 2
+  kill 1: aimed 50, first container dead 59 and last 60 ms after the release (54 ms after the cancel returned), in flight: false, work not completed
+  kill 2: aimed 50, first container dead 49 and last 49 ms after the release (46 ms after the cancel returned), in flight: false, work not completed
+  kill 3: aimed 94, first container dead 105 and last 105 ms after the release (101 ms after the cancel returned), in flight: false, work not completed
+  kill 4: aimed 23, first container dead 14 and last 15 ms after the release (8 ms after the cancel returned), in flight: false, work not completed
+  kill 5: aimed 243, first container dead 245 and last 247 ms after the release (242 ms after the cancel returned), in flight: false, work completed 103 ms after it
+  kill 6: aimed 118, first container dead 116 and last 117 ms after the release (112 ms after the cancel returned), in flight: true, work not completed
+  kill 7: aimed 10, first container dead 5 and last 5 ms after the release (1 ms after the cancel returned), in flight: false, work not completed
+  kill 8: aimed 530, first container dead 543 and last 543 ms after the release (539 ms after the cancel returned), in flight: false, work completed 180 ms after it
+  kill 9: aimed 127, first container dead 132 and last 134 ms after the release (123 ms after the cancel returned), in flight: false, work completed 88 ms after it
+  kill 10: aimed 375, first container dead 369 and last 369 ms after the release (365 ms after the cancel returned), in flight: false, work completed 158 ms after it
+  not counted:
+    round 1: aimed 78, first container dead -164 and last -163 ms after the release (-167 ms after the cancel returned), in flight: false, work not completed
+    round 2: aimed 28, first container dead -77 and last -77 ms after the release (-81 ms after the cancel returned), in flight: false, work not completed
+ ✓ |resilience| tests/resilience/crash-before-ack.test.ts > R10: a delivery whose work is already committed > work survives a kill at any moment 157490ms
+
+== Mutation checks of the kill test itself (the test code was changed, then restored from a copy) ==
+-- Mutation A: the lead time of the kill is wrong by +1000 ms after every round (kills land 1 s early, before the release)
+Result: no round counted, test failed after 40 rounds: "expected 0 to be greater than or equal to 10" (543 s).
+Every one of the 40 rounds was printed as not counted, for example: round 40: aimed 254, first container dead -745 and last -744 ms after the release.
+-- Mutation B: aim drawn from 300 to 600 ms instead of 0 to 600 (every kill after the work is complete)
+Result: failed: "expected 0 to be greater than or equal to 1" after 20 counted kills (266 s), with all 20 kills printed
+as "work completed 51-221 ms after it" (printed: "counted kills 20, took effect before the work was completed: 0, after: 20").
+(Mutations A and B were run on the first rewrite of the test, which stopped after at most 20 counted kills. The final revision
+differs only in that every second round aims into the first 250 ms and the loop runs until one counted kill is before
+completion or 40 rounds are used up; mutation B was not repeated on it.)
+
+== Mutation checks: break the rule, see the test fail ==
+Each mutation was applied to the source, the images were rebuilt (`docker compose up -d --build --wait`), the named tests run, and the source restored from a copy. Afterwards `git diff` of apps/ and packages/ showed no change from the committed code, and the images were rebuilt from the clean code.
+
+-- Mutation 1: relay-crash: died after claiming
+Change: packages/database/src/outbox.ts, claimDue: the line `AND (claimed_until IS NULL OR claimed_until <= clock_timestamp())` removed (a relay that ignores the lease)
+ × |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > died after claiming, before publishing: nothing happens until the lease ends, then the hold expires once 2429ms
+   → expected 'expired' to be 'active' // Object.is equality
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 'expired' to be 'active' // Object.is equality
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 skipped (3)
+
+-- Mutation 2: relay-crash: message lost after it was recorded as published
+Change: packages/database/src/maintenance.ts, resendStuckWork: `WHERE false AND ...` (the reconciler never re-sends)
+ × |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > message lost after it was recorded as published: it is sent again once, after 60 s 71670ms
+   → timed out after 60000 ms waiting for the hold to expire
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+Error: timed out after 60000 ms waiting for the hold to expire
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 skipped (3)
+
+-- Mutation 3: poison-message: unknown version
+Change: apps/worker/src/handle-delivery.ts: an unreadable message throws (retried) instead of returning 'dead-letter'
+ × |resilience| tests/resilience/poison-message.test.ts > R10: messages that cannot be handled end in the dead-letter queue, and nothing is lost > an unknown version goes straight to the DLQ 6389ms
+   → no dead letter for message e986464d-3a14-4236-a361-25e7556a6a69 after 5000 ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+Error: no dead letter for message e986464d-3a14-4236-a361-25e7556a6a69 after 5000 ms
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+
+-- Mutation 4: poison-message: keeps failing
+Change: packages/messaging/src/consumer.ts: a failed delivery uses basic.nack(requeue) instead of basic.reject(requeue)
+ × |resilience| tests/resilience/poison-message.test.ts > R10: messages that cannot be handled end in the dead-letter queue, and nothing is lost > a message that keeps failing stops after the delivery limit, then recovers 161799ms
+   → no dead letter for message 4145cc61-fc27-4214-a0f1-c53ef0cc5350 after 150000 ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+Error: no dead letter for message 4145cc61-fc27-4214-a0f1-c53ef0cc5350 after 150000 ms
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+
+-- Mutation 5: relay-crash: died after the broker confirmed; crash-before-ack: duplicates
+Change: apps/worker/src/handle-delivery.ts: a delivery whose work is already completed throws instead of being acknowledged
+ × |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > died after the broker confirmed, before recording it: the message exists and the row looks unpublished 5428ms
+   → expected 'Error' to be null
+ × |resilience| tests/resilience/crash-before-ack.test.ts > R10: a delivery whose work is already committed > duplicates are acknowledged, not retried into the DLQ 46751ms
+   → expected 11 to be 1 // Object.is equality
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 11 to be 1 // Object.is equality
+AssertionError: expected 'Error' to be null
+ Test Files  2 failed (2)
+      Tests  2 failed | 3 skipped (5)
+
+-- Mutation 6: crash-before-ack: kill at any moment
+Change: packages/messaging/src/consumer.ts: the ack is sent before the handler runs, AND the reconciler's re-send is switched off (two changes, so that lost work cannot be rescued by the re-send)
+First run of this mutation (on the old kill test, whose kills landed early): failed once, "timed out after 120000 ms waiting for background work to finish"; that was luck.
+Runs on the corrected kill test: THE MUTATION SURVIVED TWICE (test passed). Output of the second:
+counted kills 10, took effect before the work was completed: 3, after: 7 (of which sent to the broker and not completed: 0); not counted 1
+  kill 1: aimed 303, first container dead 253 and last 253 ms after the release (249 ms after the cancel returned), in flight: false, work completed 189 ms after it
+  kill 2: aimed 197, first container dead 176 and last 177 ms after the release (173 ms after the cancel returned), in flight: false, work not completed
+  kill 3: aimed 369, first container dead 394 and last 395 ms after the release (391 ms after the cancel returned), in flight: false, work completed 158 ms after it
+  kill 4: aimed 75, first container dead 46 and last 47 ms after the release (44 ms after the cancel returned), in flight: false, work not completed
+  kill 5: aimed 415, first container dead 414 and last 414 ms after the release (411 ms after the cancel returned), in flight: false, work completed 72 ms after it
+  kill 6: aimed 127, first container dead 146 and last 146 ms after the release (142 ms after the cancel returned), in flight: false, work completed 64 ms after it
+  kill 7: aimed 357, first container dead 365 and last 367 ms after the release (361 ms after the cancel returned), in flight: false, work completed 128 ms after it
+  kill 8: aimed 79, first container dead 70 and last 70 ms after the release (66 ms after the cancel returned), in flight: false, work not completed
+  kill 9: aimed 487, first container dead 491 and last 493 ms after the release (487 ms after the cancel returned), in flight: false, work completed 103 ms after it
+  kill 10: aimed 204, first container dead 193 and last 195 ms after the release (189 ms after the cancel returned), in flight: false, work completed 99 ms after it
+  not counted:
+    round 1: aimed 120, first container dead -163 and last -161 ms after the release (-169 ms after the cancel returned), in flight: false, work not completed
+ ✓ ... work survives a kill at any moment 144638ms
+So the random kill test does not reliably detect an ack before the commit: the window between the worker receiving the
+message and committing is too short to hit with ten kills. The deterministic test does detect it, same mutation:
+ × |integration| tests/integration/t3-worker-crash.test.ts > T3: ... > SIGKILL after the first write and before commit: rolled back, then offered exactly once 91720ms
+   → timed out after 90000 ms waiting for background work to finish
+(Sources restored from copies, `git diff` of apps/ and packages/ empty, images rebuilt from clean code.)
+
+-- Mutation 7: frozen-worker: a frozen worker cannot block sales
+Change: packages/database/src/client.ts: idle_in_transaction_session_timeout 0
+ × |resilience| tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a frozen worker cannot block sales 142804ms
+   → expected 503 to be 201 // Object.is equality
+   → Hook timed out in 120000ms.
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 503 to be 201 // Object.is equality
+     61|     const waitedMs = Date.now() - started;
+     62|     console.log(`the hold on another seat waited ${waitedMs} ms for th…
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+
+-- Mutation 8: frozen-worker: cannot get the lock (first version of the test)
+Change: packages/database/src/client.ts: lock_timeout 0. RESULT: THE TEST PASSED. It waited for the response before releasing the lock, so it could not tell a 10 s lock timeout from the 15 s statement timeout (AI_MISTAKES 21). The test was fixed; see mutation 9.
+Output of that first run (test passed): ✓ ... a request that cannot get the lock returns 503 and changes nothing 16454ms, Tests 1 passed
+
+-- Mutation 9: frozen-worker: cannot get the lock (fixed test)
+Change: same change as mutation 8, run again on the fixed test: lock released after 12 s by a timer
+the request was answered with 201 while the lock was held for 12 s
+ × |resilience| tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a request that cannot get the lock returns 503 and changes nothing 13410ms
+   → expected 201 to be 503 // Object.is equality
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 201 to be 503 // Object.is equality
+     88|     console.log(`the request was answered with ${response.status} whil…
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+
+Baseline of the fixed lock test on clean code:
+the request was answered with 503 while the lock was held for 12 s
+ ✓ |resilience| tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a request that cannot get the lock returns 503 and changes nothing 13409ms
+ Test Files  1 passed (1)
+      Tests  1 passed | 1 skipped (2)
