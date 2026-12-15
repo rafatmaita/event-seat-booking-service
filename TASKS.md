@@ -422,7 +422,7 @@ bookHold(locked: LockedEvent, holdId: string): Promise<{ bookingId: string; seat
 
 ### G01: Shared rate limiter (T4, T5)
 
-**Priority** P0 · **Depends on** D04 · **Covers** R8, R9 (D3); **T4, T5** · **Status:** planned
+**Priority** P0 · **Depends on** D04 · **Covers** R8, R9 (D3); **T4, T5** · **Status:** tested
 
 **Files**
 - Create: `apps/api/src/rate-limit/{rate-limit.module,hold-rate-limiter}.ts`, `apps/api/src/rate-limit/take-slot.lua.ts`
@@ -436,14 +436,14 @@ export class RateLimiterUnavailable extends Error {}
 export class HoldRateLimiter { takeSlot(userId: string, idempotencyKey: string | undefined): Promise<SlotDecision> }
 ```
 
-- [ ] Write `tests/integration/rate-limit-window.test.ts`. It uses its own `ioredis` client (add it to the root dev dependencies):
+- [x] Write `tests/integration/rate-limit-window.test.ts`. It uses its own `ioredis` client (add it to the root dev dependencies):
   - `a slot frees when its minute ends, and a refused request did not extend the wait`: use 10 slots, get one 429, move all scores in the user's sorted set back 61,000 (scores are milliseconds); the next hold is not 429.
   - `a 429 key can be used after the wait`: with a key refused by 429, after the same shift, the same key returns 201.
-- [ ] `UP`, run `npm run test:integration -- t4-rate-limit`. Expected: fails; all 15 requests pass.
-- [ ] Implement the script from SPEC §7.2. Redis key: `rate:hold:<userId>`. Read time with Redis `TIME` inside the script; the score is `seconds * 1000 + floor(microseconds / 1000)`. Configure `ioredis` to fail fast (no offline queue, 500 ms command timeout); an error becomes `RateLimiterUnavailable`, then 503.
-- [ ] Put the calls in the order of SPEC §7.3: key format, stored record, limiter, transaction.
-- [ ] Run `t4-rate-limit`, `t5-idempotency` and `rate-limit-window`. Expected: all pass; **T1, T4 and T5 are now green**.
-- [ ] Commit: `feat: limit hold requests per user across API instances`
+- [x] `UP`, run `npm run test:integration -- t4-rate-limit`. Expected: fails; all 15 requests pass.
+- [x] Implement the script from SPEC §7.2. Redis key: `rate:hold:<userId>`. Read time with Redis `TIME` inside the script; the score is `seconds * 1000 + floor(microseconds / 1000)`. Configure `ioredis` to fail fast (no offline queue, 500 ms command timeout); an error becomes `RateLimiterUnavailable`, then 503.
+- [x] Put the calls in the order of SPEC §7.3: key format, stored record, limiter, transaction.
+- [x] Run `t4-rate-limit`, `t5-idempotency` and `rate-limit-window`. Expected: all pass; **T1, T4 and T5 are now green**.
+- [x] Commit: `feat: limit hold requests per user across API instances`
 
 ---
 
