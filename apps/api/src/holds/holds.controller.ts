@@ -7,6 +7,7 @@ import type { Database } from '@booking/database';
 import type { Response } from 'express';
 import { DATABASE, IN_TRANSACTION } from '../database/database.module.js';
 import { ApiError } from '../http/api-error.js';
+import { HoldRateLimiter, RateLimiterUnavailable } from '../rate-limit/hold-rate-limiter.js';
 import { Context } from '../http/request-context.js';
 import type { RequestContext } from '../http/request-context.js';
 import { holdConfirmed, holdCreated, toResponse } from './responses.js';
@@ -18,6 +19,7 @@ export class HoldsController {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(IN_TRANSACTION) private readonly inTransaction: InTransaction,
+    @Inject(HoldRateLimiter) private readonly limiter: HoldRateLimiter,
   ) {}
 
   @Post('events/:eventId/holds')
@@ -41,6 +43,9 @@ export class HoldsController {
       if (earlier.found) return send(res, earlier.matches ? earlier.response : 'key-reused');
     }
 
+    // Step 3. A 429 is never stored: that request did not start, so the same key works after the wait (SPEC 7.3).
+    await this.takeSlot(userId, key, requestId);
+
     const seatIds = parseHoldBody(body);
     if (request === null && seatIds === null) throw new ApiError(400, 'INVALID_REQUEST', INVALID_SEATS);
     const stored = await runIdempotent(this.inTransaction, request, async (tx) => {
@@ -49,6 +54,21 @@ export class HoldsController {
       return toResponse(await createHold(tx, { eventId, userId, seatIds, correlationId: requestId }), holdCreated);
     });
     send(res, stored);
+  }
+
+  private async takeSlot(userId: string, key: string | undefined, requestId: string): Promise<void> {
+    try {
+      const decision = await this.limiter.takeSlot(userId, key, requestId);
+      if (decision.allowed) return;
+      throw new ApiError(429, 'RATE_LIMITED', 'Too many hold requests, try again later', {
+        retryAfterSeconds: decision.retryAfterSeconds,
+      });
+    } catch (error) {
+      if (error instanceof RateLimiterUnavailable) {
+        throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Service temporarily unavailable');
+      }
+      throw error;
+    }
   }
 
   @Post('holds/:holdId/confirm')

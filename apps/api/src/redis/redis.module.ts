@@ -15,6 +15,7 @@ export const REDIS = Symbol('REDIS');
         const redis = new Redis(config.redisUrl, {
           enableOfflineQueue: false,
           maxRetriesPerRequest: 1,
+          commandTimeout: 500,
           connectTimeout: 2000,
         });
         redis.on('error', () => undefined); // reported by /health; ioredis keeps reconnecting
