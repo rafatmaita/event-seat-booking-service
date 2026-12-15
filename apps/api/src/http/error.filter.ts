@@ -1,4 +1,5 @@
 import { Catch, HttpException, Logger } from '@nestjs/common';
+import { isTemporaryDatabaseError } from '@booking/database';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ApiError, sendError } from './api-error.js';
@@ -22,7 +23,13 @@ export class ErrorFilter implements ExceptionFilter {
     }
     // Never log the request or the message text: they may hold names or keys. Only class, code, request id and frames.
     const req = host.switchToHttp().getRequest<Request>();
-    this.logger.error(describeUnexpectedError(exception, requestIdOf(req)));
+    const description = describeUnexpectedError(exception, requestIdOf(req));
+    // A timeout or a lost connection is the database's problem, not a bug: the client may try again (SPEC section 6).
+    if (isTemporaryDatabaseError(exception)) {
+      this.logger.warn(description);
+      return sendError(res, new ApiError(503, 'SERVICE_UNAVAILABLE', 'Service temporarily unavailable'));
+    }
+    this.logger.error(description);
     sendError(res, new ApiError(500, 'INTERNAL_ERROR', 'Internal error'));
   }
 }

@@ -3,3 +3,5 @@ export type { Database, DatabaseOptions } from './client.js';
 export { seedSummerConcert } from './seed.js';
 export { getEvent } from './queries/event.js';
 export { getSeatMap } from './queries/seat-map.js';
+export { createInTransaction } from './transaction.js';
+export { isTemporaryDatabaseError } from './errors.js';
