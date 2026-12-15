@@ -9,9 +9,15 @@
 No services running        global setup stops with: Services are not ready ... Run "docker compose up -d --wait" first.
 Unit tests, no code yet    2 files failed (modules do not exist yet, as intended)
 Unit tests, throwaway code 12 passed
-New tests, first design    9 of the 16 tests added after the design review failed, as intended
+New tests, first design    8 of the 16 tests added after the design review failed, as intended,
+                           and so did one older test that gained a new assertion
 Integration, 3 clean runs  67 passed, 1 failed in each run, after the design was corrected
                            The failure is the duplicate-message test: it needs RabbitMQ (ECONNREFUSED 127.0.0.1:55672).
+Later the same day          two tests tightened (overdue waiter; duplicate message also checks the dead-letter queue):
+  Integration, 3 more runs  67 passed, 1 failed in each run; same test, same reason, now on port 15673
+  Unit, throwaway code      12 passed
+  Broken on purpose: allocation skips a waiter whose hold is overdue
+                            the overdue-waiter test failed in 3 of 3 runs, the other 15 waitlist tests passed
 
 (The four broken variants below were run on the earlier 52-test suite.)
 Deliberately broken variant                     Tests that failed (besides the RabbitMQ one)

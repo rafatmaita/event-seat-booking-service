@@ -94,6 +94,8 @@ describe('T3: a worker dies while giving released seats to the waitlist', () => 
     const work = await allocation();
     const connection = await amqp.connect(env.amqpUrl);
     const channel = await connection.createConfirmChannel();
+    const deadLetters = async () => (await channel.checkQueue('booking.dlq')).messageCount;
+    const deadBefore = await deadLetters();
     const envelope = {
       messageId: work.id, type: work.type, schemaVersion: work.schema_version, correlationId: work.correlation_id,
       eventId: work.event_id, payload: work.payload, createdAt: work.created_at,
@@ -106,6 +108,7 @@ describe('T3: a worker dies while giving released seats to the waitlist', () => 
     await channel.waitForConfirms();
     await waitFor('the duplicates to be consumed', async () => (await channel.checkQueue('waitlist.allocate')).messageCount === 0);
     await sleep(1_000);
+    expect(await deadLetters()).toBe(deadBefore); // leaving the queue is not enough: a rejected message leaves it too
     await connection.close();
 
     expect(await offers()).toEqual(before);

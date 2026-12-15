@@ -119,10 +119,9 @@ describe('R7 edge cases', () => {
     const firstHold = await mustHold(eventId, first, ['A-1-1']);
     await joinWaitlist(eventId, first, 'D', 1);
     await joinWaitlist(eventId, second, 'D', 1);
-    await expireIn(firstHold, 0);
-    // The hold is overdue, but its expiry work is delayed: exactly what a slow or restarted worker looks like.
-    await rows(`UPDATE outbox SET available_at = clock_timestamp() + interval '5 seconds' WHERE work_key = $1 AND completed_at IS NULL`, [`hold.expire:${firstHold}`]);
-    if ((await rows('SELECT status FROM holds WHERE id = $1', [firstHold]))[0].status !== 'active') return; // worker was faster
+    await expireIn(firstHold, 0, 10_000);
+    expect(await rows('SELECT status, expires_at <= clock_timestamp() AS overdue FROM holds WHERE id = $1', [firstHold]))
+      .toEqual([{ status: 'active', overdue: true }]);
     await cancel(ownerHold, owner);
     await waitUntilQuiet(eventId);
     expect((await offerOf(first))?.seatIds).toEqual(['D-1-1']);

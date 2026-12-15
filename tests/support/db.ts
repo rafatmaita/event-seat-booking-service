@@ -58,16 +58,18 @@ export async function expectNoViolations(eventId: string): Promise<void> {
 /**
  * Moves an active hold so that it expires `ms` from now by the database clock.
  * created_at moves with it, so the hold still lasts exactly 10 minutes and no production TTL changes.
+ * `workDelayMs` keeps the expiry work from workers for longer, like a slow or restarted worker. It is set in the
+ * same statement, so no worker can ever see the hold overdue and its work due at once.
  */
-export async function expireIn(holdId: string, ms: number): Promise<void> {
+export async function expireIn(holdId: string, ms: number, workDelayMs = 0): Promise<void> {
   await db.query(
     `WITH moved AS (
        UPDATE holds h SET created_at = d.at - interval '10 minutes', expires_at = d.at
          FROM (SELECT clock_timestamp() + $2 * interval '1 millisecond' AS at) d
         WHERE h.id = $1::uuid RETURNING h.expires_at)
-     UPDATE outbox SET available_at = (SELECT expires_at FROM moved)
+     UPDATE outbox SET available_at = (SELECT expires_at FROM moved) + $3 * interval '1 millisecond'
       WHERE work_key = 'hold.expire:' || $1::text`,
-    [holdId, ms],
+    [holdId, ms, workDelayMs],
   );
 }
 

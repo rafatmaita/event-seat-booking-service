@@ -19,7 +19,7 @@ Each has a recommendation that the rest of this spec assumes.
 
 | ID | Question | Recommendation | Why |
 |---|---|---|---|
-| D1 | Test runner: the brief says Jest | **Vitest 5.1.2** | NestJS 12 is ESM-only. Tested: plain Jest fails to load it; Jest works only with `--experimental-vm-modules`, which the brief discourages. Vitest passed with no flags. Tests use only `describe/it/expect`, so switching back is cheap. |
+| D1 | Test runner: the brief says Jest | **Vitest 5.1.2** | NestJS 12 is ESM-only. In a trial on Node 24.21, Jest loaded it only with `--experimental-vm-modules`, which the brief discourages; Vitest needed no flag ([output](evidence/phase0-test-runner-trial.txt)). The tests use only functions Jest also has, so switching back means changing imports and rewriting `vitest.config.ts`. |
 | D2 | Retry path: the brief proposes `holds.retry` and `waitlist.retry` queues | **RabbitMQ's built-in delayed retry** on quorum queues (4.3+) | RabbitMQ's documentation recommends it over a dead-letter retry loop, which can lose messages with default settings. Two fewer queues. |
 | D3 | When an idempotency key meets the rate limit | **Requests answered from a stored record (the replay, or 422 for a different body) are not counted. A 429 is never stored.** | See §7.3. R8 and R9 cannot both be applied literally here. |
 | D4 | Dedup: the brief lists a `processed_messages` table | **`outbox.completed_at`**, written in the same transaction as the business effect | One row shows "published but never processed", so lost work can be re-sent without a dedup record blocking it. |
@@ -46,13 +46,15 @@ Every transaction that changes seats, holds, bookings or the waitlist follows th
 3. `SELECT clock_timestamp()` as its **own statement**. This value, `T`, is the only "now" for the rest of the transaction.
 4. Read, decide, write.
 
-Isolation is READ COMMITTED, so statements after step 2 see everything committed by earlier lock holders. No HTTP, Redis or AMQP call happens inside a transaction. The relay locks only `outbox` rows and never takes the event lock, so no lock cycle exists.
+Isolation is READ COMMITTED, so statements after step 2 see everything committed by earlier lock holders. No HTTP, Redis or AMQP call happens inside a transaction.
 
-**Timeouts.** A process that freezes while holding the event lock would block every buyer. Application connections therefore set `idle_in_transaction_session_timeout = 5s`, `lock_timeout = 10s` and `statement_timeout = 15s`. An API request that times out returns 503; a worker rejects the message for retry.
+Two rules keep this free of deadlocks. The relay, reconciler and clean-up never take the event lock, and they lock rows with `SKIP LOCKED` or change one row per transaction, so they never hold one row while waiting for another. A transaction uses exactly one pool connection; otherwise waiting requests could use up the pool and block the lock holder.
+
+**Timeouts.** A process that freezes while holding the event lock would block every buyer. Application connections therefore set `idle_in_transaction_session_timeout = 5s`, `lock_timeout = 10s` and `statement_timeout = 15s`. An API request that times out, or waits more than 10 s for a pool connection, returns 503; a worker rejects the message for retry.
 
 `now()` and `CURRENT_TIMESTAMP` are **forbidden** in these transactions: they freeze at transaction start, so a confirm that waited for the lock could succeed after its deadline. The design probe reproduced this bug with `now()`.
 
-Why one event lock: 500 seats, short transactions, and holds that can span sections. It gives one serial order that is easy to reason about. It is also the first bottleneck at large scale (DESIGN.md).
+Why one event lock: 500 seats, short transactions, and holds that can span sections. It gives one serial order that is easy to reason about. It is also the limit on writes at large scale (DESIGN.md).
 
 ### 4.2 The database refuses bad states on its own
 
@@ -111,15 +113,17 @@ A pending seat is therefore never shown as free.
 PostgreSQL decides what must happen and when. RabbitMQ delivers it.
 
 1. **Outbox.** Work is inserted in the same transaction as the change that causes it. `id` is the AMQP `messageId`. `work_key` is deterministic: `hold.expire:<holdId>` and `waitlist.allocate:<cause>:<section>`, where the cause is the hold that ended.
-2. **Relay** (a loop in each worker, every 250 ms). Claim up to 50 due rows with `FOR UPDATE SKIP LOCKED` and a 30 s lease in a short transaction; publish persistent and `mandatory` on a confirm channel; set `published_at` only after the confirm arrives and the message was not returned, and only if the row still carries this claim's `claimed_until` and is not completed. Only the relay publishes.
-3. **Consumer.** Manual ack, prefetch 5. In one transaction: event lock, clock, lock the outbox row; if `completed_at` is set, stop; otherwise apply the effect and set `completed_at`. Ack **after** commit.
-4. **Reconciler** (a loop in each worker, every 5 s). Picks stuck items with `FOR UPDATE SKIP LOCKED`: not completed, and last published more than `60 s × 2^least(resend_count, 3)` ago plus up to 20% jitter. It clears `published_at` and `claimed_until`, sets `available_at` to now and adds 1 to `resend_count`; the relay then publishes the same `messageId` again. Nothing else changes `resend_count`.
+2. **Relay** (a loop in each worker, every 250 ms). A row is due when it is not published, not completed, `available_at` has passed, and its lease is empty or over. Claim up to 50 due rows with `FOR UPDATE SKIP LOCKED` and a 30 s lease in a short transaction; publish persistent and `mandatory` on a confirm channel; set `published_at` only after the confirm arrives and the message was not returned, and only if the row still carries this claim's `claimed_until` and is not completed. Only the relay publishes.
+3. **Consumer.** One per queue in each worker, manual ack, prefetch 3 (so at most 6 of the worker's 8 connections; quorum queues do not support one shared limit). In one transaction: event lock, clock, lock the outbox row; if `completed_at` is set, stop; otherwise apply the effect and set `completed_at`. Ack **after** commit.
+   - *Event or outbox row missing:* the work was finished and cleaned up, or its event is gone. Log a warning, change nothing, ack.
+   - *Failure:* after the rollback, write `last_error` in a separate one-row update (best effort), then reject for retry.
+4. **Reconciler** (a loop in each worker, every 5 s). Picks stuck items with `FOR UPDATE SKIP LOCKED`: not completed, and last published more than `60 s × 2^least(resend_count, 3)` ago plus up to 20% jitter. It clears `published_at` and `claimed_until`, sets `available_at` to now and adds 1 to `resend_count`; the relay then publishes the same `messageId` again. Nothing else changes `resend_count`. Work that keeps failing is re-sent without end, at most about every 8 to 10 minutes: giving up would lose it. Each round leaves one copy in the DLQ and an error in the log.
 5. **Repair** (same loop, under the event lock; should never find anything, and logs an error if it does). An overdue hold without pending work: reopen or insert its `hold.expire` row. `handoff` seats without pending work: insert `waitlist.allocate:repair-<uuid>:<section>`.
 6. **Clean-up** (hourly). Delete expired idempotency records and outbox rows completed more than 24 hours ago, in batches.
 
-An early message is rescheduled by setting `available_at = expires_at`, `published_at = NULL` and `claimed_until = NULL`.
+An early message is rescheduled by setting `available_at = expires_at`, `published_at = NULL` and `claimed_until = NULL`, and acked after that commit. The AMQP heartbeat is 15 s, so a frozen worker's messages return to the queue.
 
-**Topology.** Direct exchange `booking.commands.v1`; durable quorum queues `holds.expire` and `waitlist.allocate`, whose routing keys are the message types `hold.expire` and `waitlist.allocate`; fanout dead-letter exchange `booking.dlx` bound to the durable quorum queue `booking.dlq` (fanout, so no routing key can miss it). Arguments of both work queues: `x-queue-type: quorum`, `x-dead-letter-exchange: booking.dlx`, `x-delayed-retry-type: failed`, `x-delayed-retry-min: 2000`, `x-delayed-retry-max: 10000`, `x-delivery-limit: 5`. Retry delays grow by 2 s each time: 2, 4, 6, 8 and 10 s, about 30 s in total, which ends before the reconciler's first re-send at 60 s. Topology and consumers are created in amqplib's recovery `setup` function, because recovery does not recreate them by itself.
+**Topology.** Direct exchange `booking.commands.v1`; durable quorum queues `holds.expire` and `waitlist.allocate`, whose routing keys are the message types `hold.expire` and `waitlist.allocate`; fanout dead-letter exchange `booking.dlx` bound to the durable quorum queue `booking.dlq` (fanout, so no routing key can miss it). Arguments of both work queues: `x-queue-type: quorum`, `x-dead-letter-exchange: booking.dlx`, `x-delayed-retry-type: failed`, `x-delayed-retry-min: 2000`, `x-delayed-retry-max: 10000`, `x-delivery-limit: 5`. Retry delays grow by 2 s each time: 2, 4, 6, 8 and 10 s, about 30 s of waiting, which normally ends before the reconciler's first re-send at 60 s. Slow attempts can make the two overlap; that is harmless, because `completed_at` stops duplicates. Topology and consumers are created in amqplib's recovery `setup` function, because recovery does not recreate them by itself.
 
 **Failures must use `basic.reject(requeue = true)`, never `basic.nack`.** Since RabbitMQ 4.3, `nack` with requeue does not count towards the delivery limit, so a poison message would loop forever.
 
@@ -145,11 +149,12 @@ Paths, success shapes and codes are exactly those in the employer's §4. Additio
 
 Rules:
 
+- **Any endpoint** can also return 400 `INVALID_REQUEST` for a bad `X-User-Id` (except `/health`), and 503 + `SERVICE_UNAVAILABLE` when the database is unreachable or a timeout in §4.1 is hit. Endpoints that take an `Idempotency-Key` return 400 for a malformed one. An unknown path is 404 `INVALID_REQUEST`.
 - **Errors** are always `{"error": {"code", "message"}}`. `SEAT_UNAVAILABLE` adds the list as `error.unavailable` and as top-level `unavailable`, because the employer's text does not say which. Unexpected failures return 500 `INTERNAL_ERROR` with no details. A body over 16 KB returns 413 + `PAYLOAD_TOO_LARGE`. Nginx returns its own 502 and 504 errors in the same JSON shape, as 503 `SERVICE_UNAVAILABLE`.
-- **Identity.** Every request needs `X-User-Id`; missing, blank or over 50 characters is 400. The header's bytes are decoded as strict UTF-8; if they are not valid UTF-8 they are kept as latin1. Replacement characters are never used, since they would turn `José` and `Josè` into one user. Browsers refuse to send a raw Arabic name in a header, so the web client sends its UTF-8 bytes; `curl` already does. Length is counted in characters, not bytes. `/health` is the one endpoint that answers without the header, so container health checks cannot fail on it. This identifies, it does not authenticate.
+- **Identity.** Every request needs `X-User-Id`; missing, blank or over 50 characters is 400. The header's bytes are decoded as strict UTF-8; if they are not valid UTF-8 they are kept as latin1. Replacement characters are never used, since they would turn `José` and `Josè` into one user. Browsers refuse to send a raw Arabic name in a header, so the web client sends its UTF-8 bytes; `curl` already does. Length is counted in characters, not bytes. `/health` answers without the header, so container health checks cannot fail on it; so does the API documentation page at `/docs` +, because a browser cannot add a header when opening a page. This identifies, it does not authenticate.
 - **Ids.** The seeded event id is `summer-concert-2027`. A malformed UUID in a path is treated as not found (404), not 400.
 - **`seatIds`** in responses are sorted by section, row, number.
-- **`GET /me`**: `bookings` items are `{bookingId, seatIds, confirmedAt}`; `waitlist` lists `waiting` entries, and `offered` ones while their offer is still active (with `position: null`), so a client can see the change. `position` is the entry's 1-based place among `waiting` entries in its section, including users who are temporarily ineligible.
+- **`GET /me`** has no event id, so it covers all events. R2 allows one active hold per event; with more than one, `activeHold` is the newest. `bookings` items are `{bookingId, seatIds, confirmedAt}`; `waitlist` lists `waiting` entries, and `offered` ones while their offer is still active (with `position: null`), so a client can see the change. `position` is the entry's 1-based place among `waiting` entries in its section, including users who are temporarily ineligible.
 - **`DELETE /waitlist/:entryId`**: own `waiting` entry is cancelled; own entry already `cancelled` or `offered` returns 204 and changes nothing (the offer is a hold, cancelled through `DELETE /holds`); unknown or someone else's returns 404.
 - **`/health`** always returns 200 while the process runs; `status` is `ok` or `degraded`, and each dependency is `up` or `down`.
 - **Headers +**: `X-Instance-Id` (proves both instances serve traffic), `X-Request-Id`, `Cache-Control: no-store`.
@@ -168,7 +173,7 @@ Rules:
 
 ### 7.2 Rate limit (R8)
 
-- Redis sorted set per user, one atomic Lua script, Redis server time, 60-second sliding window, limit 10, key expiry 60 s. The member is derived from the `Idempotency-Key`, or is a new UUID when there is none. If the member is already in the window, the request passes without using another slot, so parallel copies of one request count once and cannot split into 201 and 429.
+- Redis sorted set per user, one atomic Lua script, Redis server time in whole milliseconds as the score, 60-second sliding window, limit 10, key expiry 60 s. The member is derived from the `Idempotency-Key`, or is a new UUID when there is none. If the member is already in the window, the request passes without using another slot, so parallel copies of one request count once and cannot split into 201 and 429.
 - Only accepted requests use a slot, so rejected retries do not extend the wait. `Retry-After` is the whole seconds until the oldest slot frees, rounded up, at least 1.
 - Every `POST /holds` that reaches the limiter counts, including ones that then fail with 400 or 409.
 - Redis unavailable: new holds get 503 (no local fallback). Replays, confirm, cancel and reads still work.
@@ -249,7 +254,8 @@ Targets to measure, not promises: p95 under 250 ms in normal use and under 500 m
 - If an offer lapses, its entry stays `offered` and is not re-queued.
 - A booking does not count as an active hold, so a user can book more than once.
 - During a RabbitMQ outage holds, confirms and cancels work and late confirms are still refused, but expired seats stay `held` until it returns.
-- `X-User-Id` can be impersonated by design. Production would need real authentication.
+- `X-User-Id` can be impersonated by design. Production would need real authentication. A latin1 client sending `Ã©` and a UTF-8 client sending `é` send the same bytes, so they are the same user.
+- Workers are not restarted automatically after a crash (T3 must control when they return). The other worker carries on; `docker compose up -d` brings the dead one back.
 - Two API and two worker processes give process redundancy. PostgreSQL, Redis, RabbitMQ and Nginx remain single points of failure locally.
 
 ## 12. Approaches considered

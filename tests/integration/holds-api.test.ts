@@ -129,7 +129,7 @@ describe('identity', () => {
   });
 
   it('accepts 50 Arabic characters and treats them as one user on every endpoint', async () => {
-    const user = `${'رفعت'.repeat(10)}${randomUUID().slice(0, 10)}`;
+    const user = `${'سلمى'.repeat(10)}${randomUUID().slice(0, 10)}`;
     expect([...user]).toHaveLength(50);
     const holdId = await mustHold(eventId, user, ['C-4-1']);
     expect((await me(user)).body.activeHold.holdId).toBe(holdId);

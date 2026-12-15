@@ -23,8 +23,8 @@ describe('fingerprint(operation, targetId, body)', () => {
 describe('parseUserId(rawHeader): string | null', () => {
   const asNodeReceivesIt = (name: string) => Buffer.from(name, 'utf8').toString('latin1');
   it('decodes UTF-8 bytes and counts characters, not bytes', () => {
-    expect(parseUserId('rafat')).toBe('rafat');
-    expect(parseUserId(asNodeReceivesIt('رفعت'))).toBe('رفعت');
+    expect(parseUserId('sara')).toBe('sara');
+    expect(parseUserId(asNodeReceivesIt('سلمى'))).toBe('سلمى');
     expect(parseUserId(asNodeReceivesIt('ر'.repeat(50)))).toBe('ر'.repeat(50));
   });
   it('keeps names that are not valid UTF-8 as latin1, so different people stay different', () => {

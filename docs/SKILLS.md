@@ -12,7 +12,7 @@ Checked on 2026-12-15. Each candidate's SKILL.md was read; install counts come f
 | `superpowers:systematic-debugging`, `verification-before-completion` | Races, and no claim without output |
 | `engineering:testing-strategy`, `engineering:architecture` | Test plan and decision records |
 | `frontend-design`, `web-design-guidelines` | The page, keyboard access and RTL |
-| `security-review`, `code-review` | Final audit (task K) |
+| `security-review`, `code-review` | Final audit (task K02) |
 | Context7 (MCP) | Current library docs: RabbitMQ, Prisma, NestJS, Next.js |
 
 ## Recommended to add

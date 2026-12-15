@@ -1,0 +1,85 @@
+# Phase 0 trial for decision D1: which test runner can load NestJS 12? Run on 2026-12-15.
+#
+# A throwaway project with one test that builds a NestJS module and checks dependency injection. Not application code.
+# Local paths, colour codes, process ids and one ts-jest configuration warning are removed. [...] marks cut lines.
+# Jest's message suggests Node 24.9+. This ran on a newer version: Jest's native path needs vm.SourceTextModule,
+# which Node only exposes with --experimental-vm-modules.
+
+node v24.21.0
+jest 30.5.2
+ts-jest 29.4.15
+vitest 5.1.2
+@nestjs/core 12.7.0
+typescript 6.0.3
+
+--- test file
+import 'reflect-metadata';
+import { Injectable, Module } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+@Injectable() class Dep { v = 7 }
+@Injectable() class Svc { constructor(readonly d: Dep) {} }
+@Module({ providers: [Dep, Svc] }) class M {}
+test('nest DI works', async () => {
+  const m = await Test.createTestingModule({ imports: [M] }).compile();
+  expect(m.get(Svc).d.v).toBe(7);
+});
+
+--- 1. jest, CommonJS config, no flag
+FAIL src/a.spec.ts
+  ● Test suite failed to run
+    Must use import to load ES Module: ./node_modules/@nestjs/common/index.js
+    The file contains ESM syntax (import/export) that could not be executed as CommonJS. Either:
+      - Configure a transform (e.g. babel-jest) that compiles this file to CommonJS (see https://jestjs.io/docs/code-transformation)
+      - If the file is in "node_modules", allow it to be transformed by adjusting "transformIgnorePatterns" (see https://jestjs.io/docs/configuration#transformignorepatterns-arraystring)
+      - Use Node v24.9+ where Jest supports require(esm) natively (see https://jestjs.io/docs/ecmascript-modules#require-of-esm)
+[...]
+      at Object.<anonymous> (src/a.spec.ts:2:1)
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        0.433 s, estimated 1 s
+Ran all test suites.
+exit code 1
+
+--- 2. jest, ESM config, no flag
+FAIL src/a.spec.ts
+  ● Test suite failed to run
+    Must use import to load ES Module: ./node_modules/@nestjs/common/index.js
+    The file contains ESM syntax (import/export) that could not be executed as CommonJS. Either:
+      - Configure a transform (e.g. babel-jest) that compiles this file to CommonJS (see https://jestjs.io/docs/code-transformation)
+      - If the file is in "node_modules", allow it to be transformed by adjusting "transformIgnorePatterns" (see https://jestjs.io/docs/configuration#transformignorepatterns-arraystring)
+      - Use Node v24.9+ where Jest supports require(esm) natively (see https://jestjs.io/docs/ecmascript-modules#require-of-esm)
+[...]
+      at Object.<anonymous> (src/a.spec.ts:2:1)
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        0.412 s, estimated 1 s
+Ran all test suites.
+exit code 1
+
+--- 3. jest, CommonJS config, NODE_OPTIONS=--experimental-vm-modules
+ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        0.49 s
+Ran all test suites.
+exit code 0
+
+--- 4. jest, ESM config, NODE_OPTIONS=--experimental-vm-modules
+ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        0.498 s
+Ran all test suites.
+exit code 0
+
+--- 5. vitest, no flag
+ RUN  v5.1.2 .
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  19:15:48
+   Duration  152ms (import 71%, tests 24%, transform 3%, worker 2%)
+exit code 0

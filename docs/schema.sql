@@ -1,4 +1,4 @@
--- Proposed schema (Phase 0). Becomes the first versioned migration in task C1.
+-- Proposed schema (Phase 0). Becomes the first versioned migration in task C01.
 -- Executed against PostgreSQL 18.7 by the Phase 0 design probe; see evidence/phase0-design-probe.txt.
 
 -- Names may be Arabic and char_length() must count characters, so refuse a non-UTF-8 database.
