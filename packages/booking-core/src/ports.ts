@@ -18,6 +18,8 @@ export interface HoldView {
   expiresAt: DbTime;
 }
 
+export type HoldStatus = 'active' | 'confirmed' | 'expired' | 'cancelled';
+
 /** What the rules need from storage, inside one transaction on one connection (SPEC section 4.1). */
 export interface Tx {
   lockIdempotencyKey(userId: string, key: string): Promise<void>;
@@ -48,6 +50,15 @@ export interface Tx {
   /** Frees the hold's seats, or hands them off where someone waits. Returns the sections that became handoff. */
   releaseSeats(locked: LockedEvent, holdId: string): Promise<Section[]>;
   endHold(locked: LockedEvent, holdId: string, to: 'cancelled' | 'expired'): Promise<void>;
+  /** The event of a hold. A hold never changes its event, so this needs no lock. Null when there is no such hold. */
+  findHoldEvent(holdId: string): Promise<string | null>;
+  /** The hold in this event, seats sorted. `overdue` means it is active and ended at or before `locked.now`. */
+  readHold(
+    locked: LockedEvent,
+    holdId: string,
+  ): Promise<{ holdId: string; userId: string; status: HoldStatus; overdue: boolean; seatIds: string[] } | null>;
+  /** Confirms an active hold: the hold, then the booking, its seats, and last the seats themselves. */
+  bookHold(locked: LockedEvent, holdId: string): Promise<{ bookingId: string; seatIds: string[] }>;
   /** The sections where the user has a `waiting` entry. */
   findWaitingSections(locked: LockedEvent, userId: string): Promise<Section[]>;
 }

@@ -1,4 +1,4 @@
-import type { DbTime, HoldView, LockedEvent, Tx } from '@booking/booking-core';
+import type { DbTime, HoldStatus, HoldView, LockedEvent, Tx } from '@booking/booking-core';
 import { compareSeatIds } from '@booking/contracts';
 import type { Section } from '@booking/contracts';
 import type { Prisma } from './generated/client.js';
@@ -177,6 +177,69 @@ export function createTx(client: Client): Tx {
         locked.now,
       );
       if (ended !== 1) throw new Error('cannot end the hold: it is not active in this event');
+    },
+
+    async findHoldEvent(holdId) {
+      const [row] = await client.$queryRawUnsafe<{ event_id: string }[]>(
+        'SELECT event_id FROM holds WHERE id = $1::uuid',
+        holdId,
+      );
+      return row ? row.event_id : null;
+    },
+
+    async readHold(locked, holdId) {
+      const [row] = await client.$queryRawUnsafe<
+        { user_id: string; status: HoldStatus; overdue: boolean; seat_ids: string[] }[]
+      >(
+        `SELECT h.user_id, h.status, h.status = 'active' AND h.expires_at <= $3::timestamptz AS overdue,
+                ARRAY(SELECT hs.seat_id FROM hold_seats hs WHERE hs.hold_id = h.id) AS seat_ids
+           FROM holds h WHERE h.id = $1::uuid AND h.event_id = $2::text`,
+        holdId,
+        locked.eventId,
+        locked.now,
+      );
+      if (!row) return null;
+      return {
+        holdId,
+        userId: row.user_id,
+        status: row.status,
+        overdue: row.overdue,
+        seatIds: [...row.seat_ids].sort(compareSeatIds),
+      };
+    },
+
+    async bookHold(locked, holdId) {
+      // The order is fixed by the foreign keys: the booking needs a confirmed hold, and the seats come last.
+      await client.$executeRawUnsafe(
+        `UPDATE holds SET status = 'confirmed', ended_at = $3::timestamptz
+          WHERE id = $1::uuid AND event_id = $2::text AND status = 'active'`,
+        holdId,
+        locked.eventId,
+        locked.now,
+      );
+      const [booking] = await client.$queryRawUnsafe<{ id: string }[]>(
+        `INSERT INTO bookings (hold_id, event_id, user_id, confirmed_at)
+         SELECT id, event_id, user_id, $3::timestamptz FROM holds WHERE id = $1::uuid AND event_id = $2::text
+         RETURNING id::text AS id`,
+        holdId,
+        locked.eventId,
+        locked.now,
+      );
+      if (!booking) throw new Error('the booking was not inserted');
+      await client.$executeRawUnsafe(
+        `INSERT INTO booking_seats (booking_id, event_id, seat_id)
+         SELECT $1::uuid, event_id, seat_id FROM hold_seats WHERE hold_id = $2::uuid`,
+        booking.id,
+        holdId,
+      );
+      const seats = await client.$queryRawUnsafe<{ seat_id: string }[]>(
+        `UPDATE seats SET state = 'booked', hold_id = NULL, booking_id = $1::uuid
+          WHERE event_id = $2::text AND hold_id = $3::uuid RETURNING seat_id`,
+        booking.id,
+        locked.eventId,
+        holdId,
+      );
+      return { bookingId: booking.id, seatIds: seats.map((s) => s.seat_id).sort(compareSeatIds) };
     },
 
     async findWaitingSections(locked, userId) {

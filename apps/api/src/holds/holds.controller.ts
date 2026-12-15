@@ -1,7 +1,7 @@
-import { Body, Controller, Headers, Inject, Param, Post, Res } from '@nestjs/common';
-import { createHold, fingerprint, runIdempotent } from '@booking/booking-core';
+import { Body, Controller, Delete, Headers, HttpCode, Inject, Param, Post, Res } from '@nestjs/common';
+import { cancelHold, confirmHold, createHold, fingerprint, runIdempotent } from '@booking/booking-core';
 import type { IdempotentRequest, InTransaction, StoredResponse } from '@booking/booking-core';
-import { isValidIdempotencyKey, parseHoldBody } from '@booking/contracts';
+import { canonicalUuid, isValidIdempotencyKey, parseHoldBody } from '@booking/contracts';
 import { findStoredResponse } from '@booking/database';
 import type { Database } from '@booking/database';
 import type { Response } from 'express';
@@ -9,18 +9,18 @@ import { DATABASE, IN_TRANSACTION } from '../database/database.module.js';
 import { ApiError } from '../http/api-error.js';
 import { Context } from '../http/request-context.js';
 import type { RequestContext } from '../http/request-context.js';
-import { holdCreated, toResponse } from './responses.js';
+import { holdConfirmed, holdCreated, toResponse } from './responses.js';
 
 const INVALID_SEATS = 'seatIds must list 1 to 6 different valid seat ids';
 
-@Controller('events')
+@Controller()
 export class HoldsController {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(IN_TRANSACTION) private readonly inTransaction: InTransaction,
   ) {}
 
-  @Post(':eventId/holds')
+  @Post('events/:eventId/holds')
   async create(
     @Param('eventId') eventId: string,
     @Body() body: unknown,
@@ -49,6 +49,41 @@ export class HoldsController {
       return toResponse(await createHold(tx, { eventId, userId, seatIds, correlationId: requestId }), holdCreated);
     });
     send(res, stored);
+  }
+
+  @Post('holds/:holdId/confirm')
+  async confirm(
+    @Param('holdId') holdId: string,
+    @Headers('idempotency-key') key: string | undefined,
+    @Context() { userId, requestId }: RequestContext,
+    @Res() res: Response,
+  ): Promise<void> {
+    if (key !== undefined && !isValidIdempotencyKey(key)) {
+      throw new ApiError(400, 'INVALID_REQUEST', 'Idempotency-Key must be 1 to 255 printable ASCII characters');
+    }
+    // The endpoint takes no body, so the fingerprint covers none.
+    const request: IdempotentRequest | null =
+      key === undefined
+        ? null
+        : { userId, key, fingerprint: fingerprint('hold.confirm', canonicalUuid(holdId) ?? holdId, undefined) };
+    const stored = await runIdempotent(this.inTransaction, request, async (tx) =>
+      toResponse(await confirmHold(tx, { holdId, userId, correlationId: requestId }), holdConfirmed),
+    );
+    send(res, stored);
+  }
+
+  @Delete('holds/:holdId')
+  @HttpCode(204)
+  async cancel(
+    @Param('holdId') holdId: string,
+    @Context() { userId, requestId }: RequestContext,
+    @Res() res: Response,
+  ): Promise<void> {
+    const stored = await this.inTransaction(async (tx) =>
+      toResponse(await cancelHold(tx, { holdId, userId, correlationId: requestId }), () => ({ status: 204, body: '' })),
+    );
+    if (stored.status === 204) res.status(204).end();
+    else send(res, stored);
   }
 }
 
