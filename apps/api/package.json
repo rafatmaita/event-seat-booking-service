@@ -18,6 +18,20 @@
     "@booking/booking-core": "workspace:*",
     "@booking/config": "workspace:*",
     "@booking/contracts": "workspace:*",
-    "@booking/database": "workspace:*"
+    "@booking/database": "workspace:*",
+    "@nestjs/common": "12.7.0",
+    "@nestjs/core": "12.7.0",
+    "@nestjs/platform-express": "12.7.0",
+    "ioredis": "6.2.0",
+    "nestjs-pino": "5.3.2",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/pg": "8.23.1"
   }
 }
