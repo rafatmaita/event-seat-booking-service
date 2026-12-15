@@ -2,6 +2,7 @@ import type { DbTime, HoldView, LockedEvent, Tx } from '@booking/booking-core';
 import { compareSeatIds } from '@booking/contracts';
 import type { Section } from '@booking/contracts';
 import type { Prisma } from './generated/client.js';
+import { findStoredResponse } from './queries/stored-response.js';
 
 type Client = Prisma.TransactionClient;
 
@@ -36,6 +37,25 @@ export function createTx(client: Client): Tx {
     },
 
     readClock,
+
+    findStoredResponse: (request) => findStoredResponse(client, request),
+
+    async storeResponse(request, response, now) {
+      await client.$executeRawUnsafe(
+        `INSERT INTO idempotency_records (user_id, key, fingerprint, response_status, response_body, created_at, expires_at)
+         VALUES ($1::text, $2::text, $3::text, $4::int, $5::text, $6::timestamptz, $6::timestamptz + interval '24 hours')
+         ON CONFLICT (user_id, key) DO UPDATE
+           SET fingerprint = EXCLUDED.fingerprint, response_status = EXCLUDED.response_status,
+               response_body = EXCLUDED.response_body, created_at = EXCLUDED.created_at,
+               expires_at = EXCLUDED.expires_at`,
+        request.userId,
+        request.key,
+        request.fingerprint,
+        response.status,
+        response.body,
+        now,
+      );
+    },
 
     async enqueueHoldExpiry(locked, { holdId, correlationId }) {
       const workKey = `hold.expire:${holdId}`;

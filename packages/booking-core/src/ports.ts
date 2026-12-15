@@ -1,4 +1,6 @@
 import type { Section } from '@booking/contracts';
+import type { IdempotentRequest, Lookup } from './idempotency.js';
+import type { StoredResponse } from './result.js';
 
 /** A timestamptz as PostgreSQL prints it, microseconds kept. A JavaScript Date would drop them. */
 export type DbTime = string & { readonly __brand: 'DbTime' };
@@ -22,6 +24,10 @@ export interface Tx {
   /** Takes the event lock, then reads the clock. Null when there is no such event. */
   lockEvent(eventId: string): Promise<LockedEvent | null>;
   readClock(): Promise<DbTime>;
+  /** The live record for this user and key. An expired one counts as absent. */
+  findStoredResponse(request: IdempotentRequest): Promise<Lookup>;
+  /** Stores the answer, overwriting an expired record in place. It lasts 24 hours from `now`. */
+  storeResponse(request: IdempotentRequest, response: StoredResponse, now: DbTime): Promise<void>;
   /** The hold must already exist: the work becomes due when it expires. */
   enqueueHoldExpiry(locked: LockedEvent, work: { holdId: string; correlationId: string | null }): Promise<void>;
   enqueueAllocation(
