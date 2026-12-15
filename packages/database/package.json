@@ -16,6 +16,13 @@
   ],
   "dependencies": {
     "@booking/booking-core": "workspace:*",
-    "@booking/contracts": "workspace:*"
+    "@booking/contracts": "workspace:*",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "pg": "8.23.1",
+    "prisma": "7.10.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
   }
 }

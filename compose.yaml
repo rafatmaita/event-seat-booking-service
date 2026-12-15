@@ -32,6 +32,7 @@ x-api: &api
     start_period: 15s
   depends_on: &api-depends-on
     postgres: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
     redis: { condition: service_healthy }
     rabbitmq: { condition: service_healthy }
 
@@ -99,6 +100,17 @@ services:
       timeout: 10s
       retries: 10
       start_period: 20s
+
+  # One-shot: applies the migrations, then the repeatable seed. Exit code 0 is its success.
+  migrate:
+    <<: *app
+    command:
+      - sh
+      - -c
+      - cd packages/database && ./node_modules/.bin/prisma migrate deploy && cd ../.. && node packages/database/dist/seed-main.js
+    restart: 'no'
+    depends_on:
+      postgres: { condition: service_healthy }
 
   api-1:
     <<: *api

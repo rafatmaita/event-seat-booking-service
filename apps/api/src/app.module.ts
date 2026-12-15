@@ -7,6 +7,8 @@ import type pg from 'pg';
 import { config } from './config.js';
 import { HEALTH_POOL, HealthController, healthPoolProvider } from './health/health.controller.js';
 import { ErrorFilter } from './http/error.filter.js';
+import { DatabaseModule } from './database/database.module.js';
+import { EventsModule } from './events/events.module.js';
 import { requestIdOf } from './http/request-context.js';
 import { RedisModule } from './redis/redis.module.js';
 
@@ -20,6 +22,8 @@ import { RedisModule } from './redis/redis.module.js';
       },
     }),
     RedisModule,
+    DatabaseModule,
+    EventsModule,
   ],
   controllers: [HealthController],
   providers: [healthPoolProvider, { provide: APP_FILTER, useClass: ErrorFilter }],

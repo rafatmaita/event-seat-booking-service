@@ -24,6 +24,8 @@ Design only: no `compose.yaml` or Dockerfile exists. Images, ports and the host 
 
 **To verify:** how the installed Compose version treats the one-shot `migrate` under `up -d --wait`. If it reports an error for a service that exits with code 0, start with `up -d` and poll `/health` instead, and change the message in `global-setup.ts`.
 
+**Result (C01):** `docker compose up -d --build --wait` exits 0 with `migrate` exited with code 0 (`service_completed_successfully`); no change was needed.
+
 ## 2. Networks and ports
 
 - `edge` network: `gateway`, `web`, `api-1`, `api-2`.
