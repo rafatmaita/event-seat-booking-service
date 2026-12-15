@@ -354,7 +354,7 @@ export function toResponse<T>(result: Result<T>, success: (value: T) => { status
 
 ### D03: Idempotency records
 
-**Priority** P0 · **Depends on** D02 · **Covers** R9; T5 (hold part) · **Status:** planned
+**Priority** P0 · **Depends on** D02 · **Covers** R9; T5 (hold part) · **Status:** tested
 
 **Files**
 - Create: `packages/booking-core/src/idempotency.ts`, `packages/database/src/queries/stored-response.ts`
@@ -374,15 +374,15 @@ storeResponse(request: IdempotentRequest, response: StoredResponse, now: DbTime)
 ```
 The lookup runs first without a lock (step 2 of SPEC §7.3) and again inside `runIdempotent` after the key lock.
 
-- [ ] Write `tests/integration/idempotency-rules.test.ts`:
+- [x] Write `tests/integration/idempotency-rules.test.ts`:
   - `a key is usable again after 24 hours`: hold with a key, make that hold overdue with `expireIn(holdId, 0)` (the cancel endpoint comes in D04; a new hold releases an overdue one itself), move `created_at` and `expires_at` of the record back 24 hours by SQL; the same request now returns 201 with a different `holdId`, and one record remains.
   - `a malformed key is 400 and nothing is stored`: 256 characters, and a key containing `é`; code `INVALID_REQUEST`; no record and no hold for the user.
   - `two users can use the same key`: both get 201, with different holds.
   - `a server error is not stored`: hold the event lock for 11 s; the request with a key returns 503, no record exists, and the retry with the same key returns 201.
-- [ ] `UP`, run `npm run test:integration -- idempotency-rules`. Expected: fails; keys are ignored.
-- [ ] Implement. Take the record's times from `readClock` after the key lock: a stored 400 never reaches the event lock. An expired record is overwritten in place.
-- [ ] Run that file and `npm run test:integration -- t5-idempotency`. Expected: new file passes. In T5, the cases that use cancel, confirm or the rate limit still fail; D04 and G01 complete them.
-- [ ] Commit: `feat: store and replay idempotent hold responses`
+- [x] `UP`, run `npm run test:integration -- idempotency-rules`. Expected: fails; keys are ignored.
+- [x] Implement. Take the record's times from `readClock` after the key lock: a stored 400 never reaches the event lock. An expired record is overwritten in place.
+- [x] Run that file and `npm run test:integration -- t5-idempotency`. Expected: new file passes. In T5, the cases that use cancel, confirm or the rate limit still fail; D04 and G01 complete them.
+- [x] Commit: `feat: store and replay idempotent hold responses`
 
 ### D04: Confirm, cancel and the user's own view
 
