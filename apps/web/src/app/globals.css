@@ -1,0 +1,365 @@
+:root {
+  --paper: #f3eee4;
+  --card: #fffdf8;
+  --ink: #1d2733;
+  --muted: #55606b;
+  --line: #c9bfac;
+  --teal: #0b5553;
+  --amber: #a34a05;
+  --amber-tint: #fde6c4;
+  --focus: #1d4ed8;
+  --seat: 2rem;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --seat: 2.5rem; /* a finger needs more room than a mouse */
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.5 var(--sans);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--serif);
+  line-height: 1.2;
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+input {
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--card);
+  min-height: 2.5rem;
+  padding-inline: 0.9rem;
+}
+
+button {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button.primary {
+  background: var(--ink);
+  color: var(--card);
+}
+
+button.link {
+  border: 0;
+  background: none;
+  min-height: 0;
+  padding: 0;
+  color: var(--teal);
+  text-decoration: underline;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.shell {
+  max-width: 76rem;
+  margin-inline: auto;
+  padding: 1rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.shell-narrow {
+  max-width: 30rem;
+  padding-block: 3rem;
+}
+
+.name-form {
+  display: grid;
+  gap: 0.6rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 1.5rem;
+}
+
+.name-heading {
+  font-size: 1.75rem;
+}
+
+.name-form label {
+  font-weight: 600;
+  margin-top: 0.5rem;
+}
+
+.actions {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.field-error {
+  color: #9b1c1c;
+  font-weight: 600;
+  margin: 0;
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--muted);
+}
+
+/* The page opens like a ticket: the event on the left, a perforated stub on the right. */
+.ticket {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  border-inline-start: 8px solid var(--teal);
+}
+
+.ticket-main {
+  padding: 1.1rem 1.25rem;
+}
+
+.ticket h1 {
+  font-size: clamp(1.6rem, 5vw, 2.4rem);
+}
+
+.when {
+  margin: 0.35rem 0 0;
+  font-size: 1.05rem;
+}
+
+.ticket-stub {
+  display: grid;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  border-inline-start: 2px dashed var(--line);
+  font-weight: 600;
+}
+
+.ticket-stub p {
+  margin: 0;
+}
+
+@media (max-width: 40rem) {
+  .ticket {
+    grid-template-columns: 1fr;
+  }
+  .ticket-stub {
+    border-inline-start: 0;
+    border-top: 2px dashed var(--line);
+  }
+}
+
+.notice {
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border-radius: 6px;
+  background: #dcebe9;
+  border: 1px solid var(--teal);
+}
+
+.notice:empty {
+  display: none;
+}
+
+.notice-offline {
+  background: var(--amber-tint);
+  border-color: var(--amber);
+}
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.9rem 1.1rem;
+}
+
+.panel h2 {
+  font-size: 1.1rem;
+  margin-bottom: 0.3rem;
+}
+
+.panel p {
+  margin: 0.2rem 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* The map is the only thing that scrolls; the page never does sideways. */
+.seat-map {
+  overflow: auto;
+  max-height: min(75vh, 48rem);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 1rem;
+  overscroll-behavior: contain;
+}
+
+.stage {
+  width: min(100%, 40rem);
+  margin: 0 auto 1.25rem;
+  min-width: 18rem;
+  padding: 0.5rem;
+  text-align: center;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--card);
+  background: var(--ink);
+  border-radius: 2rem 2rem 0.4rem 0.4rem;
+}
+
+.sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: 1.5rem 2rem;
+  justify-items: center;
+}
+
+.section h3 {
+  font-size: 1rem;
+  margin-bottom: 0.5rem;
+  text-align: start;
+}
+
+.seat-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.row-number {
+  width: 1.4rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.seat {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--seat);
+  height: var(--seat);
+  min-height: 0;
+  padding: 0;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.seat-mark {
+  font-size: 0.6rem;
+  line-height: 1;
+}
+
+.seat-mark:empty {
+  display: none;
+}
+
+.seat-free {
+  background: var(--card);
+  border: 2px solid var(--ink);
+}
+
+.seat-held {
+  background: repeating-linear-gradient(45deg, #d6cfbf 0 4px, #efe9dc 4px 8px);
+  border: 2px dashed #6f6858;
+  color: #3f3b32;
+  cursor: not-allowed;
+}
+
+.seat-booked {
+  background: #3a3f47;
+  border: 2px solid #3a3f47;
+  color: #fff;
+  cursor: not-allowed;
+}
+
+.seat-mine {
+  background: var(--teal);
+  border: 2px solid var(--teal);
+  color: #fff;
+  cursor: default;
+}
+
+.seat-selected {
+  background: var(--amber-tint);
+  border: 3px solid var(--amber);
+  font-weight: 800;
+}
+
+.seat-sample {
+  cursor: default;
+}
+
+.seat:focus-visible {
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .seat {
+    transition: background-color 0.15s;
+  }
+}

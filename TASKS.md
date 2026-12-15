@@ -693,7 +693,7 @@ All three tasks follow SPEC [§8](SPEC.md#8-web-page). Browser tests use a dispo
 
 ### H01: Page shell, name, event time and live seat map
 
-**Priority** P0 · **Depends on** G02 · **Covers** SPEC §8 (name, event, seat map, live updates) · **Status:** planned
+**Priority** P0 · **Depends on** G02 · **Covers** SPEC §8 (name, event, seat map, live updates) · **Status:** tested
 
 **Files**
 - Create: `apps/web/{package.json,tsconfig.json,next.config.ts}`, `apps/web/src/app/{layout,page}.tsx`, `apps/web/src/app/globals.css`, `apps/web/src/lib/{api,user-name,event-time,polling}.ts`, `apps/web/src/i18n/{index,en,ar}.ts`, `apps/web/src/components/{name-form,event-header,seat-map,connection-status}.tsx`, `infrastructure/docker/web.Dockerfile`
@@ -711,19 +711,19 @@ export function createApi(userName: string): { seats(signal: AbortSignal): Promi
 export function createPoller(task: (signal: AbortSignal) => Promise<void>, intervalMs: number): { start(): void; stop(): void; refresh(): void };
 ```
 
-- [ ] Write `tests/unit/web-lib.test.ts`:
+- [x] Write `tests/unit/web-lib.test.ts`:
   - `formatEventTime`: `2027-06-20T17:00:00Z` seen from `Asia/Dubai` in English is exactly `Sun 20 June, 21:00 (Asia/Amman 20:00)`.
   - `encodeUserId` and `parseUserId` agree: `parseUserId(encodeUserId(name)) === name` for `سلمى`, `José` and `😀`.
   - `the poller never overlaps`: with a 3 s task and a 1 s interval under fake timers, at most one task runs at a time; `stop` aborts its signal.
-- [ ] Write `tests/e2e/seat-map.spec.ts`:
+- [x] Write `tests/e2e/seat-map.spec.ts`:
   - `shows 500 seats and at most 6 can be selected`
   - `a seat taken elsewhere changes within 2 seconds`: another user holds a seat through the API; the button shows "held" within 2,000 ms, without a reload.
   - `changing the name clears the old user's data`: select seats, delay the old `/me` answer by 1.5 s, change the name; neither the selection nor the old user's hold appears.
   - `goes offline and recovers`: block `/api`, see the offline notice, unblock, see it disappear.
-- [ ] Run `npm run test:unit` and `npm run test:e2e -- seat-map`. Expected: fail.
-- [ ] Implement. Show Latin digits in Arabic too, so times and seat ids look alike. Seat buttons have a text label with seat id and status.
-- [ ] `UP` (now with `web`), then run both again. Expected: pass.
-- [ ] Commit: `feat: add the web page with a live seat map`
+- [x] Run `npm run test:unit` and `npm run test:e2e -- seat-map`. Expected: fail.
+- [x] Implement. Show Latin digits in Arabic too, so times and seat ids look alike. Seat buttons have a text label with seat id and status.
+- [x] `UP` (now with `web`), then run both again. Expected: pass.
+- [x] Commit: `feat: add the web page with a live seat map`
 
 ### H02: Hold, countdown, confirm, cancel, bookings and errors
 

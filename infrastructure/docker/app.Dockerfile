@@ -7,6 +7,7 @@ WORKDIR /app
 FROM base AS manifests
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
 COPY packages/booking-core/package.json packages/booking-core/
 COPY packages/config/package.json packages/config/
@@ -15,10 +16,11 @@ COPY packages/database/package.json packages/database/
 COPY packages/messaging/package.json packages/messaging/
 
 FROM manifests AS production-modules
-RUN pnpm install --frozen-lockfile --prod
+# The web page has its own image (web.Dockerfile); its manifest is here only so the lockfile matches.
+RUN pnpm install --frozen-lockfile --prod --filter '!@booking/web'
 
 FROM manifests AS build
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile --filter '!@booking/web'
 COPY tsconfig.json tsconfig.base.json ./
 COPY apps apps
 COPY packages packages
