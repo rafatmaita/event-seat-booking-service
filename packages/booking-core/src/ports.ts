@@ -18,6 +18,15 @@ export interface HoldView {
   expiresAt: DbTime;
 }
 
+/** A waiting entry as the API shows it right after joining. */
+export interface WaitlistView {
+  entryId: string;
+  section: Section;
+  count: number;
+  status: 'waiting';
+  position: number;
+}
+
 export type HoldStatus = 'active' | 'confirmed' | 'expired' | 'cancelled';
 
 /** What the rules need from storage, inside one transaction on one connection (SPEC section 4.1). */
@@ -67,6 +76,15 @@ export interface Tx {
   bookHold(locked: LockedEvent, holdId: string): Promise<{ bookingId: string; seatIds: string[] }>;
   /** The sections where the user has a `waiting` entry. */
   findWaitingSections(locked: LockedEvent, userId: string): Promise<Section[]>;
+  /** Adds a waiting entry with the next `seq`. `already-waiting`: the user waits in this section. */
+  insertEntry(
+    locked: LockedEvent,
+    entry: { userId: string; section: Section; count: number },
+  ): Promise<WaitlistView | 'already-waiting'>;
+  /** The event and owner of an entry. An entry never changes its event, so this needs no lock. */
+  findEntry(entryId: string): Promise<{ eventId: string; userId: string } | null>;
+  /** No effect on an entry that is not waiting. */
+  cancelWaitingEntry(locked: LockedEvent, entryId: string): Promise<void>;
 }
 
 /**
