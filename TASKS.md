@@ -494,7 +494,7 @@ export function relayOnce(outbox: OutboxPort, publisher: Publisher): Promise<num
 
 ### E02: Consumer and hold expiry (T2)
 
-**Priority** P0 · **Depends on** E01 · **Covers** R4, R5, R10; **T2** · **Status:** planned
+**Priority** P0 · **Depends on** E01 · **Covers** R4, R5, R10; **T2** · **Status:** tested
 
 **Files**
 - Create: `packages/messaging/src/consumer.ts`, `packages/booking-core/src/use-cases/expire-hold.ts`, `apps/worker/src/{handlers,handle-delivery}.ts`
@@ -519,17 +519,17 @@ rescheduleExpiry(locked: LockedEvent, holdId: string): Promise<void>;
 ```
 The consumer turns `ack` into ack, `dead-letter` into `reject(message, false)`, and an exception into `reject(message, true)`.
 
-- [ ] Write `tests/core/handle-delivery.test.ts` (workers stopped, as in E01):
+- [x] Write `tests/core/handle-delivery.test.ts` (workers stopped, as in E01):
   - `an early message is rescheduled, not completed`: the hold has 10 minutes left; result `ack`; the hold is active; the row has `available_at = expires_at`, and `published_at`, `claimed_until` and `completed_at` are null.
   - `the same expiry handled twice in parallel takes effect once`: overdue hold, two parallel calls; both `ack`; the hold is `expired`, its seat `free`, and there is one `completed_at`.
   - `a message whose outbox row is gone is acknowledged`: unknown `messageId`, once with an existing event and once with a deleted one; `ack`; no hold or seat changes.
   - `an unreadable message goes to the DLQ`: result `dead-letter`.
-- [ ] Run it, and `npm run test:integration -- t2`. Expected: both fail; in T2 no worker expires anything.
-- [ ] Implement in the order of SPEC §5 point 3: event lock, clock, outbox row `FOR UPDATE`, effect, `completed_at`, commit, ack. If the event or the outbox row is missing, acknowledge, log a warning and change nothing. Prefetch is 3 per queue. After a failed attempt has rolled back, `apps/worker` calls `recordFailure` and then rejects the message; a failing `recordFailure` is only logged. Until F02, `waitlist.allocate` has a handler that throws. No deployed version contains it.
-- [ ] On `SIGTERM`, stop consuming, finish the messages in hand, then close.
-- [ ] `UP`, then run `docker compose exec rabbitmq rabbitmqctl list_consumers`. Expected: two consumers on each work queue, one per worker.
-- [ ] Run both files. Expected: pass, **T2 green**. Save the line `T2 winners: …`. If one side won all 50, the race was not exercised: investigate before going on.
-- [ ] Commit: `feat: expire holds through workers exactly once`
+- [x] Run it, and `npm run test:integration -- t2`. Expected: both fail; in T2 no worker expires anything.
+- [x] Implement in the order of SPEC §5 point 3: event lock, clock, outbox row `FOR UPDATE`, effect, `completed_at`, commit, ack. If the event or the outbox row is missing, acknowledge, log a warning and change nothing. Prefetch is 3 per queue. After a failed attempt has rolled back, `apps/worker` calls `recordFailure` and then rejects the message; a failing `recordFailure` is only logged. Until F02, `waitlist.allocate` has a handler that throws. No deployed version contains it.
+- [x] On `SIGTERM`, stop consuming, finish the messages in hand, then close.
+- [x] `UP`, then run `docker compose exec rabbitmq rabbitmqctl list_consumers`. Expected: two consumers on each work queue, one per worker.
+- [x] Run both files. Expected: pass, **T2 green**. Save the line `T2 winners: …`. If one side won all 50, the race was not exercised: investigate before going on.
+- [x] Commit: `feat: expire holds through workers exactly once`
 
 ### E03: Reconciler, repair and clean-up
 

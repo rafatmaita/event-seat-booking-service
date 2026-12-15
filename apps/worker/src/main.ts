@@ -1,8 +1,19 @@
 import { loadWorkerConfig, loggerOptions } from '@booking/config';
-import { createDatabase, createOutbox, isDeadlockError, isTemporaryDatabaseError } from '@booking/database';
-import { PublishReturnedError, connectBroker, describeError, startRelay } from '@booking/messaging';
+import {
+  createDatabase,
+  createInTransaction,
+  createOutbox,
+  isDeadlockError,
+  isTemporaryDatabaseError,
+} from '@booking/database';
+import { PublishReturnedError, connectBroker, describeError, startConsumers, startRelay } from '@booking/messaging';
 import { pino } from 'pino';
+import { handleDelivery, recordingFailures } from './handle-delivery.js';
+import { handlers } from './handlers.js';
 import { HEARTBEAT_FILE, startHeartbeat } from './heartbeat.js';
+
+/** Two queues with 3 each use at most 6 of the 8 connections; the relay and the reconciler keep the rest. */
+const PREFETCH = 3;
 
 const config = loadWorkerConfig(process.env);
 const log = pino(loggerOptions(config.logLevel, config.instanceId));
@@ -13,13 +24,27 @@ const database = createDatabase({
   applicationName: config.instanceId,
 });
 
+const outbox = createOutbox(database);
+const inTransaction = createInTransaction(database);
+const handle = recordingFailures(outbox, log, (content) => handleDelivery(inTransaction, handlers, content, log));
+
+// Consumers get their own channel, so a repair of the publisher channel cannot take their messages with it. After a
+// reconnect the old consumers are gone with their connection, and these replace them.
+let consumers: { stop(): Promise<void> } | undefined;
+
 // Retries until the broker accepts AMQP connections: its health check can pass before that.
-const broker = await connectBroker({ url: config.amqpUrl, log });
+const broker = await connectBroker({
+  url: config.amqpUrl,
+  log,
+  onConnection: async (connection) => {
+    consumers = await startConsumers(await connection.createConfirmChannel(), PREFETCH, handle);
+  },
+});
 // The heartbeat starts after the first successful setup and is touched by the loops, also while the broker is away.
 const heartbeat = startHeartbeat(HEARTBEAT_FILE);
 
 const relay = startRelay({
-  outbox: createOutbox(database),
+  outbox,
   publisher: broker.publisher,
   brokerReady: broker.ready,
   beat: heartbeat.beat,
@@ -42,6 +67,7 @@ let stopping: Promise<void> | undefined;
 function stop(signal: string): void {
   stopping ??= (async () => {
     log.info({ signal }, 'worker stopping');
+    await consumers?.stop(); // no new messages, the ones in hand finish and are acknowledged first
     await relay.stop();
     await broker.close();
     await database.$disconnect();

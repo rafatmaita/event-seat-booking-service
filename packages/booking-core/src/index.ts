@@ -6,5 +6,6 @@ export * from './result.js';
 export * from './use-cases/cancel-hold.js';
 export * from './use-cases/confirm-hold.js';
 export * from './use-cases/create-hold.js';
+export * from './use-cases/expire-hold.js';
 export * from './use-cases/place-hold.js';
 export * from './use-cases/release-hold.js';

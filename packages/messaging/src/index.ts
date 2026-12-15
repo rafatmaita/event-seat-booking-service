@@ -11,3 +11,5 @@ export {
   WORK_QUEUES,
   declareTopology,
 } from './topology.js';
+export { startConsumers } from './consumer.js';
+export type { Verdict } from './consumer.js';
