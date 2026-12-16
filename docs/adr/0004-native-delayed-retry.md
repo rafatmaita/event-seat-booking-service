@@ -21,5 +21,5 @@ Option 2, as SPEC §2 recommends, because RabbitMQ's documentation prefers it an
 
 - Two fewer queues and no retry topology to maintain.
 - Needs RabbitMQ 4.3 or later.
-- It has not been run against a broker. The first real run is the check.
+- It was run against a real broker: `tests/resilience/poison-message.test.ts` shows a message that fails every time being dead-lettered by the delivery limit and then recovered ([evidence](../../evidence/resilience-tests.txt)).
 - After the limit the message goes to the dead-letter queue. The work stays in `outbox`, and the reconciler re-sends it.

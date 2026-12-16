@@ -1,8 +1,8 @@
 # Performance strategy
 
-**No measurement of the application exists.** The application does not exist. Every figure below is either a target set by people, a number taken from [SPEC.md](../SPEC.md), or arithmetic on an assumption that is marked as one. Nothing here is a result.
+**Where the numbers come from.** The application was measured on one laptop, once the load script existed: [evidence/load-test-results.txt](../evidence/load-test-results.txt). Those runs are the only measurements. Everything in sections 2, 3 and 5 below is a target set by people, a number taken from [SPEC.md](../SPEC.md), or arithmetic on an assumption that is marked as one, written before the application existed and kept as the reasoning. Section 5 (50,000 seats) is reasoning only: nothing at that size was run.
 
-The only timing in the repository is `T1 model ... 99ms` in [evidence/phase0-design-probe.txt](../evidence/phase0-design-probe.txt). That line comes from a throwaway JavaScript model of the transaction protocol on PostgreSQL, not from the application, and says nothing about the application's speed.
+**What the load runs showed.** The target of p95 under 500 ms was missed in 4 of the first 15 runs (555, 2084, 3451 and 3380 ms) and met in the other 11. Two more misses at the 10 s start window (2503 and 1557 ms) are quoted in the evidence file from the coordinator's record, not from output kept here. In the six later runs (K02) it was met every time, with p95 between 7 and 11 ms. With users arriving over a minute (`--window 60`) it was met in every recorded run, the highest being 372 ms. Every run had zero double bookings. The cause of the misses is suspected, not proven: slow flushes of the host's storage while writes wait for the one event lock. The WAL flush time was recorded for eight runs, and it was high in the two slowest of them, but it was not recorded for the other misses. Nothing in the application was changed because of it. Details and the full output are in the evidence file.
 
 ## 1. Targets
 
@@ -31,7 +31,7 @@ How p95 is defined (which requests count, whether 409 answers count, warm or col
 | 10 ms | 100 /s | 33% | 400% (queues) |
 | 20 ms | 50 /s | 67% | 800% (queues) |
 
-**The planned load run** (employer's task: 1,000 users within a minute, each tries 1 to 4 seats, confirms on success). Assumption L2: each user makes one seat-map read, one hold request and at most one confirm, so at most 3,000 requests and at most 2,000 writes, about 50 and 33 per second if spread evenly. The 500 seats cap successes: at 1 to 4 seats per attempt (mean 2.5 if uniform) at most about 200 holds can succeed, so most hold requests end in a cheap 409. The load script is not written; this predicts its shape, not its numbers.
+**The load run** (1,000 users within a minute, each tries 1 to 4 seats, confirms on success; `npm run load`). Assumption L2: each user makes one seat-map read, one hold request and at most one confirm, so at most 3,000 requests and at most 2,000 writes, about 50 and 33 per second if spread evenly. The 500 seats cap successes: at 1 to 4 seats per attempt (mean 2.5 if uniform) at most about 200 holds can succeed, so most hold requests end in a cheap 409. This predicts its shape, not its numbers. The real counts are in the evidence file: about 1,400 to 1,700 requests per run, because most users find the map full and send no hold.
 
 **Polling by open pages.** Each page asks for `/seats` and `/me` once a second ([SPEC §8](../SPEC.md#8-web-page)), so `N` open pages produce `2N` reads per second. A seat in the response, as `{"seatId":"B-4-7","section":"B","row":4,"number":7,"status":"free"}`, is 67 bytes. The 500-seat map is about 33.5 KB before compression; 1,000 pages polling once a second is about 33.5 MB/s. That read load is larger than the write load of the load run, and it is not part of it unless the load script also polls.
 
@@ -49,7 +49,7 @@ A request waits at most 10 s for a pooled connection and is then answered 503, a
 
 ## 4. What to measure
 
-Measure first, change second. Profile before changing lock granularity or adding a cache.
+Measure first, change second. Some rows were measured in the load runs: the evidence file has p95 per operation, the queries' plans (`EXPLAIN`), and samples of lock waits, CPU and queue depth. The rest were not measured. Profile before changing lock granularity or adding a cache.
 
 | Question | Measure | How |
 |---|---|---|

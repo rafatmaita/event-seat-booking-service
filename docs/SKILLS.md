@@ -1,6 +1,6 @@
 # Skills for this build
 
-Checked on 2026-12-15. Each candidate's SKILL.md was read; install counts come from skills.sh. Nothing has been installed.
+Checked on 2026-12-15, before the build started. Each candidate's SKILL.md was read; install counts come from skills.sh. Nothing has been installed.
 
 ## Already installed, and used here
 

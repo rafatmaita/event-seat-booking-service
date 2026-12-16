@@ -2,7 +2,7 @@
 
 How the work in [TASKS.md](TASKS.md) is sequenced, checked and cut. What is being built: [SPEC.md](SPEC.md).
 
-**Status (2026-12-15):** Phase 0 documents are written. The owner approved the spec, decisions D1–D5 and this plan the same day.
+**Status (2026-12-16):** the build is done up to K04 and the documents of L01 are written. The owner approved the spec, decisions D1–D5 and this plan on 2026-12-15. K03 (monitoring) was cut, as the list below allows; the CI workflow was kept. Sessions export and submission (L02, L03) remain.
 
 ## Critical path
 
@@ -73,5 +73,4 @@ Never cut: the event lock and constraints, T1–T5, the waitlist gate, crash rec
 
 | Blocker | Who | Blocks |
 |---|---|---|
-| Docker Desktop is installed but not running | Owner starts it | B02 and everything after it |
 | Publishing and submitting | Owner only | Last step of L03 |

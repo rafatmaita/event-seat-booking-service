@@ -22,4 +22,4 @@ Option 3. The release sets the seats to `handoff` and writes an allocation work 
 - The cancelling user loses the seats at once (R6).
 - While RabbitMQ is down, gated seats stay unavailable until it returns. SPEC prefers that to breaking R7.
 - The repair loop writes missing allocation work.
-- A model run showed the stranger winning without the gate ([evidence/phase0-design-probe.txt](../../evidence/phase0-design-probe.txt)); the application has not been tested.
+- A model run showed the stranger winning without the gate ([evidence/phase0-design-probe.txt](../../evidence/phase0-design-probe.txt)); the application test `a stranger cannot take a released seat before the waitlist is served` ([waitlist.test.ts](../../tests/integration/waitlist.test.ts)) passes against the real stack.
