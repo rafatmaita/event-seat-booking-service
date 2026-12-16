@@ -1,0 +1,798 @@
+# Load test results (J01)
+# What this is: real output of `npm run load` (tests/load/run.ts) against the Docker Compose stack, 1,000 users per
+# run, plus the measurements taken during and around the runs. Nothing below was edited. Host names and local paths
+# were removed from the saved text (the program output contains none). Times in the docker/PostgreSQL samples are UTC,
+# the `date` line at the top of each run is local time (UTC+3).
+#
+# Target (SPEC section 10): p95 under 500 ms during the load run. RESULT: MISSED ON SOME RUNS. Of the 15 runs with the
+# final script below, 11 are under 500 ms and 4 are over (555 ms in the run that was also being sampled, then 2084,
+# 3451 and 3380 ms). The cause is measured below (slow WAL flushes of the host's storage while writes are serialised
+# by the event lock), not a fault in the bookings: zero double bookings in every run, and every run exited 0.
+
+## Setup
+Machine: Apple M5, 10 cores, 24 GB RAM, macOS 27.2.1, Docker Desktop (engine 29.8.2, linux/arm64 VM with 10 CPUs and 7.75 GiB).
+Docker limits: none set in compose.yaml (every container may use the whole VM).
+Other containers running during every run (not touched, not stopped): three SQL Server CI containers, one of them
+named as a disk load generator. The machine was not otherwise quiet; this is a likely source of the storage latency.
+Versions: Node 24.21.0 (load script), PostgreSQL 18.7 (postgres:18.7-alpine3.24), Redis 8.6.10, RabbitMQ 4.3.9,
+Nginx 1.30.9, two API instances (pool 10 each), two workers (pool 8 each), gateway at http://localhost:8080.
+Workload: 1,000 users, start window 10 s (default of --window), a new event with 500 seats per run, 1-4 random free
+seats per user, one hold, confirm on 201, no retry. Seeds are printed in each run. Stack up for hours (warm).
+The hold limiter is per user: every user sends at most one hold, so the limit of 10 per user is never reached. This is
+confirmed by the status distributions below: no run contains a 429.
+The seeded event summer-concert-2027 was not touched: its seat checksum (md5 over seat, state, hold, booking) and its
+one (cancelled) hold are identical before the first run and after the last.
+What the 747 or so "no free seat" users mean: 500 seats go quickly (about 215-270 successful holds of 1-4 seats), so
+most of the 1,000 users find a full map and send no hold. That is the workload as specified, and it is why total
+requests are about 1,500-2,000 and not 3,000.
+Exit-1 proof: see tests/unit/load-report.test.ts (failures()) and tests/core/load-verify.test.ts (a broken row inside
+a transaction that is rolled back, for each database check). Also run by hand:
+  GATEWAY_URL=http://127.0.0.1:9 npm run load -- --users 5 --window 1   -> 5 network errors, exit 1
+  npm run load -- --event summer-concert-2027                            -> refused, exit 2
+
+## Exploratory runs before the final script (p95 over all requests, ms; only the p95 line was kept for most)
+Script version without the per-operation latency lines, runs in this order. 93 (docker stats sampling every 3 s, one
+sampler query had a typo and printed an error), 3104 (sampled again), 670, 1115, 181; then 77, 3810, 68; then 121,
+219, 58, 86, 99, 889. All exited 0 with zero double bookings. These are listed for honesty: p95 swings from 22 ms to
+3.8 s between identical runs, which is what the diagnosis below explains.
+
+## Series A: three consecutive runs, `npm run load`
+
+### run A1
+06:37:11
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts
+
+Seed: 1081420411
+Event: load-1946ad90-1dcc-497d-aaba-2d434c904275
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 735
+Latency seats: n=1000 p50=4 ms p95=5 ms max=55 ms
+Latency hold: n=265 p50=33 ms p95=101 ms max=130 ms
+Latency confirm: n=211 p50=32 ms p95=96 ms max=127 ms
+Simulated users: 1000
+User start window: 10.0 s
+Total HTTP requests: 1476
+Successful holds: 211
+Successful confirmations: 211
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=54
+HTTP status distribution: 200=1211, 201=211, 409=54
+p95 response time: 80 ms
+Total run time: 10.0 s
+exit code: 0
+
+### run A2
+06:37:32
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts
+
+Seed: 665962527
+Event: load-30418f3a-a85f-4d68-b0dc-efc83ad24424
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 731
+Latency seats: n=1000 p50=3 ms p95=77 ms max=116 ms
+Latency hold: n=269 p50=114 ms p95=201 ms max=218 ms
+Latency confirm: n=215 p50=108 ms p95=195 ms max=222 ms
+Simulated users: 1000
+User start window: 10.0 s
+Total HTTP requests: 1484
+Successful holds: 215
+Successful confirmations: 215
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=54
+HTTP status distribution: 200=1215, 201=215, 409=54
+p95 response time: 179 ms
+Total run time: 10.0 s
+exit code: 0
+
+### run A3
+06:37:53
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts
+
+Seed: 3488763889
+Event: load-05157002-7f88-451d-bb1b-447a7b08d622
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 747
+Latency seats: n=1000 p50=3 ms p95=38 ms max=77 ms
+Latency hold: n=253 p50=100 ms p95=170 ms max=179 ms
+Latency confirm: n=208 p50=89 ms p95=168 ms max=181 ms
+Simulated users: 1000
+User start window: 10.0 s
+Total HTTP requests: 1461
+Successful holds: 208
+Successful confirmations: 208
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=45
+HTTP status distribution: 200=1208, 201=208, 409=45
+p95 response time: 147 ms
+Total run time: 10.0 s
+exit code: 0
+
+## One run with sampling (S1): docker stats every ~3 s, PostgreSQL connections every 0.25 s, RabbitMQ queues
+## The sampling itself costs CPU (docker stats), so this run is not used for the p95 comparison.
+
+06:38:28
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts
+
+Seed: 2744922902
+Event: load-3e3b278a-7fdb-4eb5-adfc-1ced0645f203
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 551
+Latency seats: n=1000 p50=4 ms p95=320 ms max=606 ms
+Latency hold: n=449 p50=294 ms p95=666 ms max=756 ms
+Latency confirm: n=231 p50=296 ms p95=648 ms max=728 ms
+Simulated users: 1000
+User start window: 10.0 s
+Total HTTP requests: 1680
+Successful holds: 231
+Successful confirmations: 231
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=218
+HTTP status distribution: 200=1231, 201=231, 409=218
+p95 response time: 555 ms
+Total run time: 10.0 s
+exit code: 0
+
+### samples taken during S1 (UTC; columns of the PostgreSQL lines: time, connections waiting on a Lock, active, all connections, advisory waiters, longest lock wait in seconds)
+=== 06:38:28
+03:38:29.548 0 1 6 0 0.000
+03:38:29.799 0 1 6 0 0.000
+03:38:30.045 0 1 6 0 0.000
+03:38:30.296 0 1 6 0 0.000
+03:38:30.545 0 1 6 0 0.000
+03:38:30.795 0 1 6 0 0.000
+stats event-seat-booking-service-api-1-1 cpu=0.02% mem=69.42MiB / 7.748GiB
+stats event-seat-booking-service-api-2-1 cpu=0.03% mem=147.5MiB / 7.748GiB
+stats event-seat-booking-service-gateway-1 cpu=0.00% mem=4.844MiB / 7.748GiB
+stats event-seat-booking-service-postgres-1 cpu=2.71% mem=80.87MiB / 7.748GiB
+stats event-seat-booking-service-rabbitmq-1 cpu=0.42% mem=89.39MiB / 7.748GiB
+stats event-seat-booking-service-redis-1 cpu=0.10% mem=19.71MiB / 7.748GiB
+stats event-seat-booking-service-web-1 cpu=1.31% mem=52.67MiB / 7.748GiB
+stats event-seat-booking-service-worker-1-1 cpu=0.34% mem=49.28MiB / 7.748GiB
+stats event-seat-booking-service-worker-2-1 cpu=0.31% mem=56MiB / 7.748GiB
+03:38:31.045 13 14 21 0 0.045
+03:38:31.295 17 18 25 0 0.139
+03:38:31.545 19 20 25 0 0.129
+queue name	messages_ready	messages_unacknowledged
+queue waitlist.allocate	0	0
+queue holds.expire	0	0
+queue booking.dlq	0	0
+=== 06:38:31
+03:38:31.795 19 21 25 0 0.220
+03:38:32.045 19 21 25 0 0.432
+03:38:32.295 19 21 25 0 0.555
+03:38:32.545 19 21 25 0 0.309
+03:38:32.795 19 21 25 0 0.279
+stats event-seat-booking-service-api-1-1 cpu=12.32% mem=95.19MiB / 7.748GiB
+stats event-seat-booking-service-api-2-1 cpu=8.94% mem=174.7MiB / 7.748GiB
+stats event-seat-booking-service-gateway-1 cpu=1.75% mem=7.754MiB / 7.748GiB
+stats event-seat-booking-service-postgres-1 cpu=11.79% mem=131.9MiB / 7.748GiB
+stats event-seat-booking-service-rabbitmq-1 cpu=0.08% mem=88.83MiB / 7.748GiB
+stats event-seat-booking-service-redis-1 cpu=0.38% mem=19.95MiB / 7.748GiB
+stats event-seat-booking-service-web-1 cpu=0.00% mem=52.14MiB / 7.748GiB
+stats event-seat-booking-service-worker-1-1 cpu=5.59% mem=48.99MiB / 7.748GiB
+stats event-seat-booking-service-worker-2-1 cpu=5.49% mem=55.66MiB / 7.748GiB
+03:38:33.045 18 20 25 0 0.079
+03:38:33.295 18 19 25 0 0.091
+queue name	messages_ready	messages_unacknowledged
+queue waitlist.allocate	0	0
+queue holds.expire	0	0
+queue booking.dlq	0	0
+=== 06:38:33
+03:38:33.545 18 19 25 0 0.199
+03:38:33.796 19 21 25 0 0.111
+03:38:34.045 19 21 25 0 0.082
+03:38:34.295 19 20 25 0 0.080
+03:38:34.545 18 21 25 0 0.091
+03:38:34.795 18 20 25 0 0.149
+stats event-seat-booking-service-api-1-1 cpu=46.18% mem=137.5MiB / 7.748GiB
+stats event-seat-booking-service-api-2-1 cpu=39.21% mem=189.8MiB / 7.748GiB
+stats event-seat-booking-service-gateway-1 cpu=6.52% mem=7.418MiB / 7.748GiB
+stats event-seat-booking-service-postgres-1 cpu=51.53% mem=134.2MiB / 7.748GiB
+stats event-seat-booking-service-rabbitmq-1 cpu=0.15% mem=88.84MiB / 7.748GiB
+stats event-seat-booking-service-redis-1 cpu=1.49% mem=19.46MiB / 7.748GiB
+stats event-seat-booking-service-web-1 cpu=0.00% mem=52.14MiB / 7.748GiB
+stats event-seat-booking-service-worker-1-1 cpu=0.23% mem=48.82MiB / 7.748GiB
+stats event-seat-booking-service-worker-2-1 cpu=0.39% mem=55.54MiB / 7.748GiB
+03:38:35.045 19 20 25 0 0.089
+03:38:35.295 19 21 25 0 0.088
+03:38:35.546 17 19 25 0 0.080
+queue name	messages_ready	messages_unacknowledged
+queue waitlist.allocate	0	0
+queue holds.expire	0	0
+queue booking.dlq	0	0
+=== 06:38:35
+03:38:35.795 0 1 25 0 0.000
+03:38:36.045 0 1 25 0 0.000
+03:38:36.295 0 1 25 0 0.000
+03:38:36.545 0 1 25 0 0.000
+03:38:36.795 0 1 25 0 0.000
+stats event-seat-booking-service-api-1-1 cpu=7.36% mem=159.6MiB / 7.748GiB
+stats event-seat-booking-service-api-2-1 cpu=8.89% mem=200.2MiB / 7.748GiB
+stats event-seat-booking-service-gateway-1 cpu=2.11% mem=6.199MiB / 7.748GiB
+stats event-seat-booking-service-postgres-1 cpu=7.03% mem=134.6MiB / 7.748GiB
+stats event-seat-booking-service-rabbitmq-1 cpu=0.10% mem=89.08MiB / 7.748GiB
+stats event-seat-booking-service-redis-1 cpu=1.21% mem=19.73MiB / 7.748GiB
+stats event-seat-booking-service-web-1 cpu=0.01% mem=52.16MiB / 7.748GiB
+stats event-seat-booking-service-worker-1-1 cpu=0.32% mem=49.58MiB / 7.748GiB
+stats event-seat-booking-service-worker-2-1 cpu=0.30% mem=56.06MiB / 7.748GiB
+03:38:37.045 0 1 25 0 0.000
+03:38:37.295 0 1 25 0 0.000
+03:38:37.545 0 1 25 0 0.000
+queue name	messages_ready	messages_unacknowledged
+queue waitlist.allocate	0	0
+queue holds.expire	0	0
+queue booking.dlq	0	0
+=== 06:38:37
+03:38:37.795 0 1 25 0 0.000
+03:38:38.046 0 1 25 0 0.000
+03:38:38.295 0 1 25 0 0.000
+03:38:38.545 0 1 25 0 0.000
+03:38:38.795 0 1 25 0 0.000
+stats event-seat-booking-service-api-1-1 cpu=9.14% mem=193.4MiB / 7.748GiB
+stats event-seat-booking-service-api-2-1 cpu=10.77% mem=211.6MiB / 7.748GiB
+stats event-seat-booking-service-gateway-1 cpu=2.52% mem=5.629MiB / 7.748GiB
+stats event-seat-booking-service-postgres-1 cpu=7.55% mem=133.7MiB / 7.748GiB
+stats event-seat-booking-service-rabbitmq-1 cpu=11.44% mem=127.9MiB / 7.748GiB
+stats event-seat-booking-service-redis-1 cpu=0.12% mem=19.46MiB / 7.748GiB
+stats event-seat-booking-service-web-1 cpu=0.00% mem=52.16MiB / 7.748GiB
+stats event-seat-booking-service-worker-1-1 cpu=0.21% mem=49.34MiB / 7.748GiB
+stats event-seat-booking-service-worker-2-1 cpu=0.63% mem=55.83MiB / 7.748GiB
+03:38:39.045 0 1 25 0 0.000
+03:38:39.295 0 1 25 0 0.000
+03:38:39.545 0 1 25 0 0.000
+queue name	messages_ready	messages_unacknowledged
+queue waitlist.allocate	0	0
+queue holds.expire	0	0
+queue booking.dlq	0	0
+=== 06:38:39
+03:38:39.795 0 1 25 0 0.000
+03:38:40.045 0 1 25 0 0.000
+03:38:40.295 0 1 25 0 0.000
+03:38:40.545 0 1 25 0 0.000
+03:38:40.797 0 1 25 0 0.000
+03:38:41.045 0 1 24 0 0.000
+stats event-seat-booking-service-api-1-1 cpu=4.82% mem=211.4MiB / 7.748GiB
+stats event-seat-booking-service-api-2-1 cpu=4.69% mem=223MiB / 7.748GiB
+stats event-seat-booking-service-gateway-1 cpu=1.39% mem=5.449MiB / 7.748GiB
+stats event-seat-booking-service-postgres-1 cpu=6.65% mem=131.5MiB / 7.748GiB
+stats event-seat-booking-service-rabbitmq-1 cpu=0.35% mem=89.06MiB / 7.748GiB
+stats event-seat-booking-service-redis-1 cpu=0.09% mem=19.71MiB / 7.748GiB
+stats event-seat-booking-service-web-1 cpu=1.14% mem=52.45MiB / 7.748GiB
+stats event-seat-booking-service-worker-1-1 cpu=0.24% mem=49.33MiB / 7.748GiB
+stats event-seat-booking-service-worker-2-1 cpu=0.21% mem=56.09MiB / 7.748GiB
+
+queue name	messages_ready	messages_unacknowledged
+queue waitlist.allocate	0	0
+queue holds.expire	0	0
+queue booking.dlq	0	0
+
+### reading S1: at most 19 connections waited on a lock at the same time (the two API pools hold 20), the longest wait
+### was 0.555 s, queues holds.expire, waitlist.allocate and booking.dlq were 0 ready and 0 unacknowledged in every sample,
+### CPU peaked at about 52% (postgres), 46% (api-1), 39% (api-2); workers and Redis stayed under 12%.
+
+## EXPLAIN (ANALYZE, BUFFERS) of the queries in docs/PERFORMANCE_STRATEGY.md section 4
+## Read queries ran on the event of run S1 (500 booked seats); write queries ran in a rolled-back transaction on a private
+## event. The tables are small (a few thousand rows), so the planner picks sequential scans in places; this says
+## nothing about 50,000 seats. Every statement takes under 2 ms.
+
+== table sizes
+ seats | holds_all_events | bookings_all_events | outbox_all_events | outbox_open 
+-------+------------------+---------------------+-------------------+-------------
+   500 |             4043 |                4039 |              4043 |           0
+
+
+== SEAT MAP (getSeatMap)
+                                                             QUERY PLAN                                                              
+-------------------------------------------------------------------------------------------------------------------------------------
+ Result  (cost=607.69..621.44 rows=500 width=48) (actual time=1.335..1.388 rows=500.00 loops=1)
+   Buffers: shared hit=349
+   ->  Sort  (cost=607.69..608.94 rows=500 width=47) (actual time=1.333..1.347 rows=500.00 loops=1)
+         Sort Key: s.section, s.row_no, s.seat_no
+         Sort Method: quicksort  Memory: 45kB
+         Buffers: shared hit=349
+         ->  Hash Left Join  (cost=192.97..585.28 rows=500 width=47) (actual time=0.941..1.113 rows=500.00 loops=1)
+               Hash Cond: (s.hold_id = h.id)
+               Buffers: shared hit=343
+               ->  Seq Scan on seats s  (cost=0.00..391.00 rows=500 width=38) (actual time=0.294..0.426 rows=500.00 loops=1)
+                     Filter: (event_id = 'load-3e3b278a-7fdb-4eb5-adfc-1ced0645f203'::text)
+                     Rows Removed by Filter: 11500
+                     Buffers: shared hit=241
+               ->  Hash  (cost=142.43..142.43 rows=4043 width=41) (actual time=0.638..0.639 rows=4043.00 loops=1)
+                     Buckets: 4096  Batches: 1  Memory Usage: 348kB
+                     Buffers: shared hit=102
+                     ->  Seq Scan on holds h  (cost=0.00..142.43 rows=4043 width=41) (actual time=0.003..0.254 rows=4043.00 loops=1)
+                           Buffers: shared hit=102
+ Planning:
+   Buffers: shared hit=146
+ Planning Time: 0.454 ms
+ Execution Time: 1.464 ms
+
+
+== /me (getMe), user with one booking
+                                                                                      QUERY PLAN                                                                                      
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Result  (cost=68.11..68.12 rows=1 width=96) (actual time=0.138..0.139 rows=1.00 loops=1)
+   Buffers: shared hit=34
+   CTE clock
+     ->  Result  (cost=0.00..0.01 rows=1 width=8) (never executed)
+   InitPlan 2
+     ->  Limit  (cost=33.41..33.42 rows=1 width=40) (actual time=0.015..0.016 rows=0.00 loops=1)
+           Buffers: shared hit=1
+           ->  Sort  (cost=33.41..33.42 rows=1 width=40) (actual time=0.015..0.015 rows=0.00 loops=1)
+                 Sort Key: h.created_at DESC
+                 Sort Method: quicksort  Memory: 25kB
+                 Buffers: shared hit=1
+                 ->  Nested Loop  (cost=25.33..33.40 rows=1 width=40) (actual time=0.008..0.008 rows=0.00 loops=1)
+                       Buffers: shared hit=1
+                       ->  Nested Loop  (cost=0.12..8.17 rows=1 width=48) (actual time=0.007..0.008 rows=0.00 loops=1)
+                             Join Filter: (h.expires_at > clock.t)
+                             Buffers: shared hit=1
+                             ->  Index Scan using holds_active_deadline on holds h  (cost=0.12..8.14 rows=1 width=48) (actual time=0.007..0.007 rows=0.00 loops=1)
+                                   Filter: (user_id = 'load-66b6cc0e-551'::text)
+                                   Index Searches: 1
+                                   Buffers: shared hit=1
+                             ->  CTE Scan on clock  (cost=0.00..0.02 rows=1 width=8) (never executed)
+                                   Storage: Memory  Maximum Storage: 17kB
+                       ->  Aggregate  (cost=25.20..25.21 rows=1 width=32) (never executed)
+                             ->  Sort  (cost=25.19..25.20 rows=2 width=16) (never executed)
+                                   Sort Key: s.section, s.row_no, s.seat_no
+                                   ->  Nested Loop  (cost=0.70..25.18 rows=2 width=16) (never executed)
+                                         ->  Index Only Scan using hold_seats_pkey on hold_seats hs  (cost=0.29..8.32 rows=2 width=47) (never executed)
+                                               Index Cond: (hold_id = h.id)
+                                               Heap Fetches: 0
+                                               Index Searches: 0
+                                         ->  Index Scan using seats_pkey on seats s  (cost=0.41..8.43 rows=1 width=56) (never executed)
+                                               Index Cond: ((event_id = hs.event_id) AND (seat_id = hs.seat_id))
+                                               Index Searches: 0
+   InitPlan 3
+     ->  Aggregate  (cost=33.59..33.60 rows=1 width=32) (actual time=0.105..0.105 rows=1.00 loops=1)
+           Buffers: shared hit=29
+           ->  Incremental Sort  (cost=33.53..33.58 rows=2 width=56) (actual time=0.092..0.092 rows=1.00 loops=1)
+                 Sort Key: b.confirmed_at, b.id
+                 Presorted Key: b.confirmed_at
+                 Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+                 Buffers: shared hit=29
+                 ->  Nested Loop  (cost=25.48..33.52 rows=1 width=56) (actual time=0.070..0.071 rows=1.00 loops=1)
+                       Buffers: shared hit=23
+                       ->  Index Scan using bookings_by_user on bookings b  (cost=0.28..8.30 rows=1 width=40) (actual time=0.012..0.012 rows=1.00 loops=1)
+                             Index Cond: (user_id = 'load-66b6cc0e-551'::text)
+                             Index Searches: 1
+                             Buffers: shared hit=3
+                       ->  Aggregate  (cost=25.20..25.21 rows=1 width=32) (actual time=0.057..0.057 rows=1.00 loops=1)
+                             Buffers: shared hit=20
+                             ->  Sort  (cost=25.19..25.20 rows=2 width=16) (actual time=0.053..0.053 rows=4.00 loops=1)
+                                   Sort Key: s_1.section, s_1.row_no, s_1.seat_no
+                                   Sort Method: quicksort  Memory: 25kB
+                                   Buffers: shared hit=20
+                                   ->  Nested Loop  (cost=0.70..25.18 rows=2 width=16) (actual time=0.033..0.042 rows=4.00 loops=1)
+                                         Buffers: shared hit=20
+                                         ->  Index Only Scan using hold_seats_pkey on hold_seats hs_1  (cost=0.29..8.32 rows=2 width=47) (actual time=0.017..0.018 rows=4.00 loops=1)
+                                               Index Cond: (hold_id = b.hold_id)
+                                               Heap Fetches: 4
+                                               Index Searches: 1
+                                               Buffers: shared hit=4
+                                         ->  Index Scan using seats_pkey on seats s_1  (cost=0.41..8.43 rows=1 width=56) (actual time=0.005..0.005 rows=1.00 loops=4)
+                                               Index Cond: ((event_id = hs_1.event_id) AND (seat_id = hs_1.seat_id))
+                                               Index Searches: 4
+                                               Buffers: shared hit=16
+   InitPlan 4
+     ->  Aggregate  (cost=1.07..1.08 rows=1 width=32) (actual time=0.016..0.016 rows=1.00 loops=1)
+           Buffers: shared hit=4
+           ->  Sort  (cost=1.05..1.06 rows=1 width=24) (actual time=0.016..0.016 rows=0.00 loops=1)
+                 Sort Key: w.seq
+                 Sort Method: quicksort  Memory: 25kB
+                 Buffers: shared hit=4
+                 ->  Nested Loop  (cost=0.00..1.04 rows=1 width=24) (actual time=0.003..0.003 rows=0.00 loops=1)
+                       Buffers: shared hit=1
+                       ->  Seq Scan on waitlist_entries w  (cost=0.00..1.01 rows=1 width=24) (actual time=0.003..0.003 rows=0.00 loops=1)
+                             Filter: ((user_id = 'load-66b6cc0e-551'::text) AND (status = 'waiting'::text))
+                             Rows Removed by Filter: 1
+                             Buffers: shared hit=1
+                       ->  CTE Scan on clock clock_1  (cost=0.00..0.02 rows=1 width=0) (never executed)
+                             Storage: Memory  Maximum Storage: 17kB
+ Planning:
+   Buffers: shared hit=203
+ Planning Time: 1.018 ms
+ Execution Time: 0.244 ms
+
+
+== RELAY CLAIM (outbox.claimDue), inside a transaction that is rolled back
+BEGIN
+                                                                                              QUERY PLAN                                                                                               
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Update on outbox o  (cost=4.84..21.21 rows=2 width=54) (actual time=0.012..0.013 rows=0.00 loops=1)
+   Buffers: shared hit=1
+   CTE due
+     ->  Limit  (cost=4.49..4.56 rows=2 width=30) (actual time=0.011..0.011 rows=0.00 loops=1)
+           Buffers: shared hit=1
+           ->  LockRows  (cost=4.49..4.56 rows=2 width=30) (actual time=0.010..0.011 rows=0.00 loops=1)
+                 Buffers: shared hit=1
+                 ->  Incremental Sort  (cost=4.49..4.54 rows=2 width=30) (actual time=0.010..0.010 rows=0.00 loops=1)
+                       Sort Key: outbox.available_at, outbox.id
+                       Presorted Key: outbox.available_at
+                       Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+                       Buffers: shared hit=1
+                       ->  Index Scan using outbox_due on outbox  (cost=0.12..4.48 rows=1 width=30) (actual time=0.006..0.006 rows=0.00 loops=1)
+                             Filter: ((published_at IS NULL) AND (completed_at IS NULL) AND (available_at <= clock_timestamp()) AND ((claimed_until IS NULL) OR (claimed_until <= clock_timestamp())))
+                             Index Searches: 1
+                             Buffers: shared hit=1
+   ->  Nested Loop  (cost=0.28..16.65 rows=2 width=54) (actual time=0.011..0.012 rows=0.00 loops=1)
+         Buffers: shared hit=1
+         ->  CTE Scan on due  (cost=0.00..0.04 rows=2 width=56) (actual time=0.011..0.011 rows=0.00 loops=1)
+               Storage: Memory  Maximum Storage: 17kB
+               Buffers: shared hit=1
+         ->  Index Scan using outbox_pkey on outbox o  (cost=0.28..8.30 rows=1 width=22) (never executed)
+               Index Cond: (id = due.id)
+               Index Searches: 0
+ Planning:
+   Buffers: shared hit=29
+ Planning Time: 0.169 ms
+ Execution Time: 0.080 ms
+
+ROLLBACK
+
+== RECONCILER PICK (repairMissingWork)
+                                                                       QUERY PLAN                                                                        
+---------------------------------------------------------------------------------------------------------------------------------------------------------
+ Unique  (cost=590.11..614.20 rows=2 width=32) (actual time=0.548..0.548 rows=0.00 loops=1)
+   Buffers: shared hit=247
+   ->  Merge Append  (cost=590.11..614.19 rows=2 width=32) (actual time=0.547..0.548 rows=0.00 loops=1)
+         Sort Key: h.event_id
+         Buffers: shared hit=247
+         ->  Nested Loop Anti Join  (cost=0.54..24.59 rows=1 width=41) (actual time=0.013..0.014 rows=0.00 loops=1)
+               Buffers: shared hit=6
+               ->  Index Scan using holds_one_active_per_user on holds h  (cost=0.25..8.27 rows=1 width=57) (actual time=0.013..0.013 rows=0.00 loops=1)
+                     Filter: (expires_at <= clock_timestamp())
+                     Index Searches: 1
+                     Buffers: shared hit=6
+               ->  Index Scan using outbox_work_key_key on outbox o  (cost=0.29..8.30 rows=1 width=49) (never executed)
+                     Index Cond: (work_key = ('hold.expire:'::text || (h.id)::text))
+                     Filter: (completed_at IS NULL)
+                     Index Searches: 0
+         ->  Sort  (cost=589.57..589.57 rows=1 width=40) (actual time=0.534..0.534 rows=0.00 loops=1)
+               Sort Key: s.event_id
+               Sort Method: quicksort  Memory: 25kB
+               Buffers: shared hit=241
+               ->  Nested Loop Anti Join  (cost=0.00..589.56 rows=1 width=40) (actual time=0.531..0.531 rows=0.00 loops=1)
+                     Join Filter: ((o_1.event_id = s.event_id) AND ((o_1.payload ->> 'section'::text) = s.section))
+                     Buffers: shared hit=241
+                     ->  Seq Scan on seats s  (cost=0.00..391.00 rows=1 width=42) (actual time=0.530..0.530 rows=0.00 loops=1)
+                           Filter: (state = 'handoff'::text)
+                           Rows Removed by Filter: 12000
+                           Buffers: shared hit=241
+                     ->  Seq Scan on outbox o_1  (cost=0.00..198.54 rows=1 width=95) (never executed)
+                           Filter: ((completed_at IS NULL) AND (type = 'waitlist.allocate'::text))
+ Planning:
+   Buffers: shared hit=18
+ Planning Time: 0.212 ms
+ Execution Time: 0.585 ms
+
+
+== HOLD CREATION, RELEASE AND ALLOCATION, in a transaction that is rolled back (a private event with 500 free seats)
+BEGIN
+INSERT 0 1
+INSERT 0 500
+INSERT 0 1
+INSERT 0 1
+UPDATE 1
+INSERT 0 1
+ANALYZE
+ANALYZE
+ANALYZE
+ANALYZE
+-- lock the event
+                                                QUERY PLAN                                                
+----------------------------------------------------------------------------------------------------------
+ LockRows  (cost=0.00..1.06 rows=1 width=10) (actual time=0.008..0.009 rows=1.00 loops=1)
+   Buffers: shared hit=2
+   ->  Seq Scan on events  (cost=0.00..1.05 rows=1 width=10) (actual time=0.006..0.006 rows=1.00 loops=1)
+         Filter: (id = 'explain-tmp'::text)
+         Rows Removed by Filter: 24
+         Buffers: shared hit=1
+ Planning Time: 0.029 ms
+ Execution Time: 0.015 ms
+
+-- find active hold
+                                                           QUERY PLAN                                                            
+---------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using holds_active_deadline on holds  (cost=0.12..8.15 rows=1 width=33) (actual time=0.007..0.008 rows=0.00 loops=1)
+   Filter: ((event_id = 'explain-tmp'::text) AND (user_id = 'me'::text))
+   Rows Removed by Filter: 1
+   Index Searches: 1
+   Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=69
+ Planning Time: 0.322 ms
+ Execution Time: 0.015 ms
+
+-- find unavailable seats
+                                                          QUERY PLAN                                                          
+------------------------------------------------------------------------------------------------------------------------------
+ Nested Loop Left Join  (cost=0.41..25.36 rows=2 width=32) (actual time=0.018..0.018 rows=1.00 loops=1)
+   Filter: (s.state IS DISTINCT FROM 'free'::text)
+   Rows Removed by Filter: 2
+   Buffers: shared hit=13
+   ->  Function Scan on unnest r  (cost=0.00..0.03 rows=3 width=32) (actual time=0.003..0.003 rows=3.00 loops=1)
+   ->  Index Scan using seats_pkey on seats s  (cost=0.41..8.43 rows=1 width=12) (actual time=0.004..0.004 rows=1.00 loops=3)
+         Index Cond: ((event_id = 'explain-tmp'::text) AND (seat_id = r.seat_id))
+         Index Searches: 3
+         Buffers: shared hit=13
+ Planning:
+   Buffers: shared hit=49
+ Planning Time: 0.228 ms
+ Execution Time: 0.027 ms
+
+-- insert hold
+                                                QUERY PLAN                                                 
+-----------------------------------------------------------------------------------------------------------
+ Insert on holds  (cost=0.00..0.02 rows=1 width=152) (actual time=0.096..0.097 rows=1.00 loops=1)
+   Buffers: shared hit=19
+   ->  Subquery Scan on c  (cost=0.00..0.02 rows=1 width=152) (actual time=0.032..0.033 rows=1.00 loops=1)
+         ->  Result  (cost=0.00..0.01 rows=1 width=8) (actual time=0.001..0.001 rows=1.00 loops=1)
+ Planning Time: 0.040 ms
+ Trigger for constraint holds_event_id_fkey: time=0.031 calls=1
+ Trigger for constraint holds_event_id_user_id_waitlist_entry_id_fkey: time=0.055 calls=1
+ Execution Time: 0.212 ms
+
+-- insert hold seats and mark seats held
+INSERT 0 1
+                                             QUERY PLAN                                              
+-----------------------------------------------------------------------------------------------------
+ Insert on hold_seats  (cost=0.00..0.03 rows=0 width=0) (actual time=0.066..0.066 rows=0.00 loops=1)
+   Buffers: shared hit=22 dirtied=3
+   ->  ProjectSet  (cost=0.00..0.03 rows=2 width=80) (actual time=0.001..0.002 rows=2.00 loops=1)
+         ->  Result  (cost=0.00..0.01 rows=1 width=0) (actual time=0.000..0.000 rows=1.00 loops=1)
+ Planning Time: 0.013 ms
+ Trigger for constraint hold_seats_hold_id_event_id_fkey: time=0.088 calls=2
+ Trigger for constraint hold_seats_event_id_seat_id_fkey: time=0.070 calls=2
+ Execution Time: 0.230 ms
+
+                                                         QUERY PLAN                                                         
+----------------------------------------------------------------------------------------------------------------------------
+ Update on seats  (cost=8.84..16.33 rows=0 width=0) (actual time=0.170..0.170 rows=0.00 loops=1)
+   Buffers: shared hit=43 dirtied=5
+   ->  Bitmap Heap Scan on seats  (cost=8.84..16.33 rows=1 width=54) (actual time=0.007..0.008 rows=2.00 loops=1)
+         Recheck Cond: ((event_id = 'explain-tmp'::text) AND (seat_id = ANY ('{A-1-1,A-1-2}'::text[])))
+         Filter: (state = ANY ('{free,handoff}'::text[]))
+         Heap Blocks: exact=1
+         Buffers: shared hit=4
+         ->  Bitmap Index Scan on seats_pkey  (cost=0.00..8.84 rows=2 width=0) (actual time=0.004..0.004 rows=2.00 loops=1)
+               Index Cond: ((event_id = 'explain-tmp'::text) AND (seat_id = ANY ('{A-1-1,A-1-2}'::text[])))
+               Index Searches: 1
+               Buffers: shared hit=3
+ Planning Time: 0.026 ms
+ Trigger for constraint seats_event_id_fkey: time=0.012 calls=2
+ Trigger for constraint held_seat_is_member: time=0.124 calls=2
+ Execution Time: 0.330 ms
+
+-- release seats of a hold (section B has a waiting entry)
+                                                           QUERY PLAN                                                            
+---------------------------------------------------------------------------------------------------------------------------------
+ Update on seats s  (cost=0.25..9.30 rows=1 width=54) (actual time=0.146..0.147 rows=1.00 loops=1)
+   Buffers: shared hit=20
+   ->  Index Scan using seats_by_hold on seats s  (cost=0.25..9.30 rows=1 width=54) (actual time=0.021..0.021 rows=1.00 loops=1)
+         Index Cond: (hold_id = '00000000-0000-0000-0000-0000000000aa'::uuid)
+         Filter: (event_id = 'explain-tmp'::text)
+         Index Searches: 1
+         Buffers: shared hit=4
+         SubPlan 2
+           ->  Seq Scan on waitlist_entries w  (cost=0.00..1.02 rows=1 width=29) (actual time=0.005..0.006 rows=1.00 loops=1)
+                 Filter: (status = 'waiting'::text)
+                 Rows Removed by Filter: 1
+                 Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=58
+ Planning Time: 0.361 ms
+ Trigger for constraint seats_event_id_fkey: time=0.016 calls=1
+ Execution Time: 0.200 ms
+
+-- end hold
+                                                                QUERY PLAN                                                                
+------------------------------------------------------------------------------------------------------------------------------------------
+ Update on holds  (cost=0.12..8.15 rows=0 width=0) (actual time=0.121..0.121 rows=0.00 loops=1)
+   Buffers: shared hit=24
+   ->  Index Scan using holds_active_deadline on holds  (cost=0.12..8.15 rows=1 width=46) (actual time=0.009..0.011 rows=1.00 loops=1)
+         Filter: ((id = '00000000-0000-0000-0000-0000000000aa'::uuid) AND (event_id = 'explain-tmp'::text) AND (status = 'active'::text))
+         Rows Removed by Filter: 2
+         Index Searches: 1
+         Buffers: shared hit=3
+ Planning Time: 0.054 ms
+ Trigger for constraint bookings_hold_id_hold_status_fkey: time=0.230 calls=1
+ Trigger for constraint holds_event_id_fkey: time=0.038 calls=1
+ Execution Time: 0.436 ms
+
+-- allocation: overdue holds of waiting users, eligible entries, available seats
+                                                                  QUERY PLAN                                                                   
+-----------------------------------------------------------------------------------------------------------------------------------------------
+ Incremental Sort  (cost=9.21..9.25 rows=2 width=73) (actual time=0.013..0.014 rows=0.00 loops=1)
+   Sort Key: h.expires_at, h.id
+   Presorted Key: h.expires_at
+   Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+   Buffers: shared hit=3
+   ->  Nested Loop Semi Join  (cost=0.12..9.20 rows=1 width=73) (actual time=0.007..0.007 rows=0.00 loops=1)
+         Join Filter: (h.user_id = w.user_id)
+         Buffers: shared hit=3
+         ->  Index Scan using holds_active_deadline on holds h  (cost=0.12..8.15 rows=1 width=82) (actual time=0.006..0.006 rows=0.00 loops=1)
+               Filter: ((event_id = 'explain-tmp'::text) AND (expires_at <= clock_timestamp()))
+               Rows Removed by Filter: 2
+               Index Searches: 1
+               Buffers: shared hit=3
+         ->  Seq Scan on waitlist_entries w  (cost=0.00..1.03 rows=1 width=40) (never executed)
+               Filter: ((event_id = 'explain-tmp'::text) AND (section = 'B'::text) AND (status = 'waiting'::text))
+ Planning:
+   Buffers: shared hit=21
+ Planning Time: 0.175 ms
+ Execution Time: 0.026 ms
+
+                                                                  QUERY PLAN                                                                   
+-----------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=9.20..9.21 rows=1 width=57) (actual time=0.018..0.019 rows=1.00 loops=1)
+   Sort Key: w.seq
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=4
+   ->  Nested Loop Anti Join  (cost=0.12..9.19 rows=1 width=57) (actual time=0.011..0.011 rows=1.00 loops=1)
+         Join Filter: (h.user_id = w.user_id)
+         Rows Removed by Join Filter: 2
+         Buffers: shared hit=4
+         ->  Seq Scan on waitlist_entries w  (cost=0.00..1.03 rows=1 width=68) (actual time=0.004..0.004 rows=1.00 loops=1)
+               Filter: ((event_id = 'explain-tmp'::text) AND (section = 'B'::text) AND (status = 'waiting'::text))
+               Rows Removed by Filter: 1
+               Buffers: shared hit=1
+         ->  Index Scan using holds_active_deadline on holds h  (cost=0.12..8.14 rows=1 width=58) (actual time=0.005..0.006 rows=2.00 loops=1)
+               Filter: (event_id = 'explain-tmp'::text)
+               Index Searches: 1
+               Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=9
+ Planning Time: 0.223 ms
+ Execution Time: 0.030 ms
+
+                                                           QUERY PLAN                                                            
+---------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on seats  (cost=28.67..104.97 rows=26 width=14) (actual time=0.049..0.063 rows=100.00 loops=1)
+   Recheck Cond: ((event_id = 'explain-tmp'::text) AND (section = 'B'::text) AND (state = ANY ('{free,handoff}'::text[])))
+   Heap Blocks: exact=10
+   Buffers: shared hit=14
+   ->  Bitmap Index Scan on seats_allocatable  (cost=0.00..28.67 rows=26 width=0) (actual time=0.033..0.033 rows=201.00 loops=1)
+         Index Cond: ((event_id = 'explain-tmp'::text) AND (section = 'B'::text))
+         Index Searches: 1
+         Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=6
+ Planning Time: 0.144 ms
+ Execution Time: 0.118 ms
+
+ROLLBACK
+
+## Series B: three runs after `npm test` (329 tests passed, see below)
+
+### run B1
+06:41:32
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts
+
+Seed: 3371259875
+Event: load-00af06d7-3a58-4aed-80cd-7f80b3189816
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 759
+Latency seats: n=1000 p50=3 ms p95=5 ms max=49 ms
+Latency hold: n=241 p50=37 ms p95=104 ms max=128 ms
+Latency confirm: n=211 p50=39 ms p95=98 ms max=134 ms
+Simulated users: 1000
+User start window: 10.0 s
+Total HTTP requests: 1452
+Successful holds: 211
+Successful confirmations: 211
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=30
+HTTP status distribution: 200=1211, 201=211, 409=30
+p95 response time: 81 ms
+Total run time: 10.0 s
+exit code: 0
+
+### run B2
+06:41:52
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts
+
+Seed: 1340525080
+Event: load-38016848-d927-49fb-afc3-23ab06db01ed
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 105
+Latency seats: n=1000 p50=925 ms p95=3331 ms max=3838 ms
+Latency hold: n=895 p50=900 ms p95=3365 ms max=4081 ms
+Latency confirm: n=260 p50=980 ms p95=3580 ms max=4056 ms
+Simulated users: 1000
+User start window: 9.9 s
+Total HTTP requests: 2155
+Successful holds: 260
+Successful confirmations: 260
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=635
+HTTP status distribution: 200=1260, 201=260, 409=635
+p95 response time: 3380 ms
+Total run time: 9.9 s
+exit code: 0
+
+### run B3
+06:42:12
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts
+
+Seed: 3816496937
+Event: load-d9d8a318-3ccf-4c0f-8d9d-064a063db269
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 594
+Latency seats: n=1000 p50=3 ms p95=159 ms max=235 ms
+Latency hold: n=406 p50=219 ms p95=334 ms max=382 ms
+Latency confirm: n=216 p50=190 ms p95=341 ms max=360 ms
+Simulated users: 1000
+User start window: 10.0 s
+Total HTTP requests: 1622
+Successful holds: 216
+Successful confirmations: 216
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=190
+HTTP status distribution: 200=1216, 201=216, 409=190
+p95 response time: 311 ms
+Total run time: 10.0 s
+exit code: 0
+
+## Diagnosis of the slow runs: WAL flush time per run (track_wal_io_timing switched on for these runs only and switched off again)
+## Eight further runs. Columns: pg_stat_io, object wal: total fsyncs and total fsync time in ms, before and after the run.
+
+run 1 | wal fsyncs,ms before: 39664 0.0 | after: 39987 717.6 | p95 response time: 59 ms
+run 2 | wal fsyncs,ms before: 40111 1285.8 | after: 40444 1463.4 | p95 response time: 103 ms
+run 3 | wal fsyncs,ms before: 40567 1500.4 | after: 40959 2184.2 | p95 response time: 33 ms
+run 4 | wal fsyncs,ms before: 41004 2266.1 | after: 41611 7017.6 | p95 response time: 2084 ms
+run 5 | wal fsyncs,ms before: 41912 7184.0 | after: 42659 14172.6 | p95 response time: 3451 ms
+run 6 | wal fsyncs,ms before: 42661 14194.8 | after: 42996 14436.3 | p95 response time: 34 ms
+run 7 | wal fsyncs,ms before: 43094 14497.9 | after: 43416 14712.9 | p95 response time: 30 ms
+run 8 | wal fsyncs,ms before: 43509 15213.7 | after: 43837 15329.4 | p95 response time: 22 ms
+
+Per run, from the counters above (fsync time / fsyncs = mean flush time):
+  run 1:   323 fsyncs  717.6 ms ->  2.2 ms   p95 59 ms
+  run 2:   333 fsyncs  177.6 ms ->  0.5 ms   p95 103 ms
+  run 3:   392 fsyncs  683.8 ms ->  1.7 ms   p95 33 ms
+  run 4:   607 fsyncs 4751.5 ms ->  7.8 ms   p95 2084 ms
+  run 5:   747 fsyncs 6988.6 ms ->  9.4 ms   p95 3451 ms
+  run 6:   335 fsyncs  241.5 ms ->  0.7 ms   p95 34 ms
+  run 7:   322 fsyncs  215.0 ms ->  0.7 ms   p95 30 ms
+  run 8:   328 fsyncs  115.7 ms ->  0.4 ms   p95 22 ms
+The slow runs (4 and 5) are exactly the ones whose mean WAL flush took 8-9 ms instead of under 3 ms. Every write holds the
+event lock until its commit has been flushed, so writes queue one behind the other; the two API pools (10 connections
+each) fill with transactions waiting for the lock, and seat-map reads then wait for a pooled connection (seats p95 up to
+3.3 s although the query takes 1.7 ms). The same flush variation shows without PostgreSQL: pg_test_fsync inside the
+container, four invocations, one 8 kB write per sync:
+  1 s test:  open_datasync 277 us, fdatasync 16800 us, fsync 46547 us
+  2 s tests: fdatasync 263 us / 36 ms / 283 us (fsync 10213 us / 821 us / 639 us)
+The same method gives 0.26 ms in one invocation and 36 ms in the next, so this is storage latency of the Docker VM that
+comes and goes. I could not show what causes it (the SQL Server containers on this machine are a suspect, not a finding).
+Single statements: all under 1 ms in a statement log of one hold and confirm (log_min_duration_statement=0, switched off
+again). Without load, one hold takes 22 ms and one confirm 16 ms at the client (60 sequential users, p50).
+
+## Decision on tuning
+None made. The measurements show the bottleneck is the commit flush of the host storage under the single event lock,
+not a query, an index, CPU or the application. The options that would hide it (synchronous_commit=off, a bigger API pool)
+either risk losing a confirmed booking on a crash or only move the queue, so they were not applied. A bigger pool would
+keep seat-map reads fast, but the hold and confirm requests, one third of all requests, would stay slow, so p95 would
+not change. Nothing in production code or in compose.yaml was changed for the load run.
+Re-run after the (non)change: series B above and `npm test`: 50 files, 329 tests passed.

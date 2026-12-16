@@ -838,7 +838,7 @@ export function createUserAction(): { key: string };   // one key per click; reu
 
 ### J01: Load script and measured run
 
-**Priority** P0 · **Depends on** F02, G02 · **Covers** R1 at load; SPEC §10 "Load" · **Status:** planned
+**Priority** P0 · **Depends on** F02, G02 · **Covers** R1 at load; SPEC §10 "Load" · **Status:** tested
 
 **Files**
 - Create: `tests/load/{run,report,verify}.ts`, `evidence/load-test-results.txt`
@@ -857,7 +857,7 @@ export function formatReport(run: LoadRun, check: DatabaseCheck): string;
 export function verify(db: pg.Pool, eventId: string, confirmedBookingIds: string[]): Promise<DatabaseCheck>;
 ```
 
-- [ ] Write `tests/unit/load-report.test.ts`: `percentile` of 1–100 at 95 is 95, and of one value is that value; `formatReport` prints exactly these labels, in this order, one per line:
+- [x] Write `tests/unit/load-report.test.ts`: `percentile` of 1–100 at 95 is 95, and of one value is that value; `formatReport` prints exactly these labels, in this order, one per line:
 
 ```text
 Simulated users: <measured>
@@ -873,15 +873,15 @@ p95 response time: <measured ms; all requests>
 Total run time: <measured seconds>
 ```
 
-- [ ] Run `npm run test:unit -- load-report`. Expected: fails.
-- [ ] Implement the workload. Create a new event `load-<uuid>` with 500 seats by SQL; that and the final check are the only direct database access. Start 1,000 users with new names at random moments within a 10 s window (`--window <seconds>`, at most 60). Each user fetches the seat map, picks 1–4 random free seats, sends one hold and confirms it if it gets 201. No retry and no second choice. Print the random seed; `--seed` repeats the choices.
-- [ ] A user who finds no free seat sends no hold request. Print that count on the error stream, not in the report.
-- [ ] Check by SQL after the run: seats with more than one `booking_seats` row; `tests/invariants.sql` with the run's event; booked seats in `seats` equal rows in `booking_seats`, at most 500; every confirmed answer has its booking. Exit 1 on a violation, a mismatch, a network error or a 5xx; 409 and 429 are normal results.
-- [ ] `--event <id>` uses an existing event and refuses `summer-concert-2027` unless `--allow-seeded` is also given.
-- [ ] Run `UP`, then `npm run load` three times. Expected: exit 0 each time and zero double bookings. During one run, record `docker stats`, waiting locks from `pg_stat_activity`, and queue depth. Save `EXPLAIN (ANALYZE, BUFFERS)` for the queries listed in [docs/PERFORMANCE_STRATEGY.md](docs/PERFORMANCE_STRATEGY.md) §4.
-- [ ] Save the full, unedited output of all three runs in the evidence file, with machine, Docker limits, versions, window and seed. Compare p95 with SPEC §10 and report the result even if the target is missed.
-- [ ] Tune only a bottleneck that the measurements show. Then repeat the load run and `npm test`, and keep both results.
-- [ ] Commit: `feat: add the load script and measured results`
+- [x] Run `npm run test:unit -- load-report`. Expected: fails.
+- [x] Implement the workload. Create a new event `load-<uuid>` with 500 seats by SQL; that and the final check are the only direct database access. Start 1,000 users with new names at random moments within a 10 s window (`--window <seconds>`, at most 60). Each user fetches the seat map, picks 1–4 random free seats, sends one hold and confirms it if it gets 201. No retry and no second choice. Print the random seed; `--seed` repeats the choices.
+- [x] A user who finds no free seat sends no hold request. Print that count on the error stream, not in the report.
+- [x] Check by SQL after the run: seats with more than one `booking_seats` row; `tests/invariants.sql` with the run's event; booked seats in `seats` equal rows in `booking_seats`, at most 500; every confirmed answer has its booking. Exit 1 on a violation, a mismatch, a network error or a 5xx; 409 and 429 are normal results.
+- [x] `--event <id>` uses an existing event and refuses `summer-concert-2027` unless `--allow-seeded` is also given.
+- [x] Run `UP`, then `npm run load` three times. Expected: exit 0 each time and zero double bookings. During one run, record `docker stats`, waiting locks from `pg_stat_activity`, and queue depth. Save `EXPLAIN (ANALYZE, BUFFERS)` for the queries listed in [docs/PERFORMANCE_STRATEGY.md](docs/PERFORMANCE_STRATEGY.md) §4.
+- [x] Save the full, unedited output of all three runs in the evidence file, with machine, Docker limits, versions, window and seed. Compare p95 with SPEC §10 and report the result even if the target is missed.
+- [x] Tune only a bottleneck that the measurements show. Then repeat the load run and `npm test`, and keep both results.
+- [x] Commit: `feat: add the load script and measured results`
 
 ### K01: Fresh clone and restart
 
