@@ -36,6 +36,46 @@ test.describe('a hold that ends while a click is on its way (web-1)', () => {
     await expect(page.getByTestId('error')).toHaveCount(0);
   });
 
+  test('a lost confirm is explained as "confirmed" also when an offer has taken the hold\'s place', async ({
+    page,
+    userName,
+  }) => {
+    test.setTimeout(60_000);
+    const first = {
+      holdId: '00000000-0000-4000-8000-0000000000e1',
+      seatIds: ['A-1-1'],
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      fromWaitlist: false,
+    };
+    const offer = {
+      holdId: '00000000-0000-4000-8000-0000000000e2',
+      seatIds: ['D-1-1'],
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      fromWaitlist: true,
+    };
+    const booking = {
+      bookingId: '00000000-0000-4000-8000-0000000000e3',
+      seatIds: ['A-1-1'],
+      confirmedAt: new Date().toISOString(),
+    };
+    let committed = false;
+    await mockMe(page, () => ({
+      activeHold: committed ? offer : first,
+      bookings: committed ? [booking] : [],
+      waitlist: [],
+    }));
+    await page.route('**/api/holds/*/confirm', (route) => {
+      committed = true; // the server commits and the offer arrives, but no answer reaches the page
+      return route.abort('connectionreset');
+    });
+    await signIn(page, userName);
+    await expect(page.getByTestId('your-hold')).toContainText('A-1-1');
+    await page.getByRole('button', { name: 'Confirm booking' }).click();
+    await expect(page.getByTestId('your-hold')).toContainText('D-1-1', { timeout: 15_000 });
+    await expect(page.getByTestId('notice')).toContainText('Booking confirmed: A-1-1', { timeout: 10_000 });
+    await expect(page.getByTestId('error')).toHaveCount(0);
+  });
+
   test('a hold that runs out while Join is on its way is explained afterwards', async ({ page, userName, eventId }) => {
     const holdId = await mustHold(eventId, userName, ['E-4-2']);
     await page.route('**/api/events/*/waitlist', async (route) => {
@@ -105,6 +145,103 @@ test.describe('keyboard focus is never lost on the main flow (web-2)', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('error')).toBeVisible();
     await expect(holdButton(page)).toBeFocused();
+  });
+
+  /** Where the keyboard is, in words a failed test can show. */
+  const focusPlace = (page: Page) =>
+    page.evaluate(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || (active as HTMLButtonElement).disabled) return 'nowhere';
+      return active.closest('[data-focus-target],[data-testid],button')?.getAttribute('data-testid') ?? active.tagName;
+    });
+  const expectFocusOnPage = (page: Page) => expect.poll(() => focusPlace(page), { timeout: 5000 }).not.toBe('nowhere');
+
+  test('a Hold refused because the seat is really taken leaves the focus on the page', async ({ page, userName }) => {
+    let taken = false;
+    await page.route('**/api/events/*/holds', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      taken = true;
+      return route.fulfill({ status: 409, contentType: 'application/json', body: errorBody('SEAT_UNAVAILABLE') });
+    });
+    await page.route('**/api/events/*/seats', async (route) => {
+      const response = await route.fetch();
+      const seats = (await response.json()) as { seatId: string; status: string }[];
+      if (taken) for (const seat of seats) if (seat.seatId === 'A-6-7') seat.status = 'held';
+      return route.fulfill({ response, json: seats });
+    });
+    await signIn(page, userName);
+    await seatButton(page, 'A-6-7', 'free').click();
+    await holdButton(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(holdButton(page)).toBeDisabled(); // the poll has emptied the selection
+    await expect(page.getByTestId('error')).toBeVisible();
+    await expectFocusOnPage(page);
+  });
+
+  test('a Hold that must wait (429) leaves the focus on the page, also when the wait ends', async ({
+    page,
+    userName,
+  }) => {
+    await page.route('**/api/events/*/holds', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({
+            status: 429,
+            headers: { 'retry-after': '3' },
+            contentType: 'application/json',
+            body: errorBody('RATE_LIMITED'),
+          })
+        : route.fallback(),
+    );
+    await signIn(page, userName);
+    await seatButton(page, 'A-6-8', 'free').click();
+    await holdButton(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('wait-seconds')).toBeVisible();
+    await expect(holdButton(page)).toBeDisabled();
+    await expectFocusOnPage(page);
+    await expect(page.getByTestId('wait-seconds')).toHaveCount(0, { timeout: 8000 });
+    await expect(holdButton(page)).toBeEnabled();
+    await expectFocusOnPage(page);
+  });
+
+  test('a Hold refused because a hold exists goes to the hold panel', async ({ page, userName }) => {
+    const existing = {
+      holdId: '00000000-0000-4000-8000-0000000000d4',
+      seatIds: ['A-1-1'],
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      fromWaitlist: false,
+    };
+    let hasHold = false;
+    await mockMe(page, () => ({ activeHold: hasHold ? existing : null, bookings: [], waitlist: [] }));
+    await page.route('**/api/events/*/holds', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      hasHold = true;
+      return route.fulfill({ status: 409, contentType: 'application/json', body: errorBody('ACTIVE_HOLD_EXISTS') });
+    });
+    await signIn(page, userName);
+    await seatButton(page, 'A-6-9', 'free').click();
+    await holdButton(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('your-hold')).toBeVisible();
+    await expect
+      .poll(() => page.getByTestId('your-hold').evaluate((panel) => panel.contains(document.activeElement)), {
+        timeout: 5000,
+      })
+      .toBe(true);
+  });
+
+  test('a hold that runs out while Confirm has the focus leaves the focus on the page', async ({
+    page,
+    userName,
+    eventId,
+  }) => {
+    const holdId = await mustHold(eventId, userName, ['A-7-2']);
+    await signIn(page, userName);
+    await page.getByRole('button', { name: 'Confirm booking' }).focus();
+    await expireIn(holdId, 1500);
+    await expect(page.getByTestId('your-hold')).toHaveCount(0, { timeout: 8000 });
+    await expect(page.getByTestId('notice')).toContainText('Your hold expired');
+    await expect.poll(() => focusPlace(page), { timeout: 5000 }).toBe('notice');
   });
 
   test('a person who has moved on keeps the focus they chose', async ({ page, userName }) => {

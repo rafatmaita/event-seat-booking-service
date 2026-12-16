@@ -18,3 +18,13 @@ export function focusIfLost(target: HTMLElement | null | undefined): void {
   if (!target || !focusIsLost()) return;
   target.focus({ preventScroll: isInView(target) });
 }
+
+/** True when an element can take the focus now: it is on the page and not disabled. */
+export function canTakeFocus(element: HTMLElement | null | undefined): element is HTMLElement {
+  return !!element && element.isConnected && !('disabled' in element && element.disabled === true);
+}
+
+/** Like `focusIfLost`, but takes the first of several places that can take the focus, in order. */
+export function focusFirstUsable(candidates: readonly (HTMLElement | null | undefined)[]): void {
+  focusIfLost(candidates.find(canTakeFocus));
+}

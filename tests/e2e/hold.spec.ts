@@ -64,6 +64,13 @@ test('after a 429 the wait counts down', async ({ page, userName, eventId }) => 
     expect((await cancel(response.body.holdId, userName)).status).toBe(204);
   }
   await page.clock.install();
+  // The device clock is moved by the test, so the answers must say the same: the server's time then moves with it,
+  // as it would if both ran on real time, and the page's corrections of the offset stay out of the measurement.
+  await page.route('**/api/**', async (route) => {
+    const response = await route.fetch();
+    const deviceNow = await page.evaluate(() => Date.now());
+    return route.fulfill({ response, headers: { ...response.headers(), date: new Date(deviceNow).toUTCString() } });
+  });
   await signIn(page, userName);
   await seatButton(page, 'D-1-2', 'free').click();
   await page.getByRole('button', { name: 'Hold seats' }).click();

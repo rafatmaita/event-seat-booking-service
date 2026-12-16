@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n/context';
 import { createApi, type ApiResult } from '../lib/api';
 import { createPoller, type Poller } from '../lib/polling';
-import { focusIfLost } from '../lib/focus';
+import { focusFirstUsable, focusIsLost } from '../lib/focus';
 import { createServerClock } from '../lib/server-clock';
 import { createUserAction } from '../lib/user-action';
 import type { Messages } from '../i18n/index';
@@ -49,8 +49,8 @@ const pause = (ms: number, signal: AbortSignal) =>
 /** The change the user made last; only its own button shows that it is busy. */
 type Action = 'hold' | 'confirm' | 'cancel' | 'join' | 'leave';
 
-/** Where the keyboard goes when the button that had it is gone; a place on the page, or an element to go back to. */
-type FocusTarget = 'hold' | 'notice' | 'map' | HTMLElement | null;
+/** A place on the page the keyboard is sent to first when the control that had it is gone. */
+type FocusTarget = 'hold' | 'notice' | 'map';
 const FOCUS_SELECTOR = {
   hold: '[data-focus-target="hold"]',
   notice: '[data-focus-target="notice"]',
@@ -89,6 +89,8 @@ export function Board({ name }: { name: string }) {
   /** Counts changes made by this user; an answer to a poll that began before a change is out of date. */
   const changes = useRef(0);
   const lastHold = useRef<ActiveHoldDto | null>(null);
+  /** The control inside the board that last had the keyboard; forgotten when the person points elsewhere. */
+  const lastFocused = useRef<HTMLElement | null>(null);
   /** True while a click of this user is on its way: what the server will answer is not yet known. */
   const inFlight = useRef(false);
   /** Ends when this board is left (another name, or the page closing): its clicks send nothing more. */
@@ -123,7 +125,10 @@ export function Board({ name }: { name: string }) {
         const before = lastHold.current;
         const current = meResult.value.activeHold;
         // While a click of ours is on its way the hold that vanished is remembered: its end is explained afterwards.
-        lastHold.current = current ?? (inFlight.current ? before : null);
+        // While a click is on its way a hold that is remembered is not replaced by another one, nor forgotten: the first
+        // poll after the click explains its end, and starts the settle time of the new one. The same hold is renewed,
+        // because its end may have moved (the server's expiry is the one that counts).
+        lastHold.current = inFlight.current && before && current?.holdId !== before.holdId ? before : current;
         // The hold is gone, or another one has taken its place. Only the server's answer says why: a booking with its
         // seats means it was confirmed (here, in another tab, or with a lost answer); otherwise, close to its end, it
         // ran out. While a click of ours is on its way the answer to that click says it, and nothing is guessed.
@@ -171,15 +176,42 @@ export function Board({ name }: { name: string }) {
     return () => clearTimeout(timer);
   }, [settlingHold]);
 
-  // Runs after the page has changed, so the button that had the keyboard is already gone or disabled.
+  // The keyboard follows the person: it is only moved when what had it is gone, and then to the first place that can
+  // take it. This is checked after every render, so a poll that disables or removes the focused control (a seat that
+  // was taken, a hold that ended or was replaced) is covered as well as the answer to a click.
   useEffect(() => {
-    if (!focusRequest) return;
-    setFocusRequest(null);
-    const { target } = focusRequest;
-    focusIfLost(
-      typeof target === 'string' ? boardRef.current?.querySelector<HTMLElement>(FOCUS_SELECTOR[target]) : target,
-    );
-  }, [focusRequest]);
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      lastFocused.current = target instanceof HTMLElement && boardRef.current?.contains(target) ? target : null;
+    };
+    const forget = () => {
+      lastFocused.current = null;
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('pointerdown', forget, true);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('pointerdown', forget, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (busyAction !== null) return; // the pressed button is disabled while it works; its place is found when it is done
+    const request = focusRequest;
+    if (request) setFocusRequest(null);
+    const remembered = lastFocused.current;
+    if ((!request && !remembered) || !document.hasFocus() || !focusIsLost()) return;
+    const root = boardRef.current;
+    const find = (target: FocusTarget) => root?.querySelector<HTMLElement>(FOCUS_SELECTOR[target]);
+    const notice = find('notice');
+    focusFirstUsable([
+      request ? find(request.target) : null,
+      remembered,
+      find('hold'),
+      notice?.textContent ? notice : null,
+      find('map'),
+    ]);
+  });
 
   // The latest selection, so `toggle` stays the same function and the 500 seats do not all re-render.
   const selectedRef = useRef(selected);
@@ -233,7 +265,6 @@ export function Board({ name }: { name: string }) {
     onDone: (value: T) => FocusTarget | void,
   ): Promise<boolean> {
     const signal = lifetime.current.signal;
-    const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setBusyAction(action);
     setError(null);
     setHoldAnswer(null);
@@ -264,8 +295,8 @@ export function Board({ name }: { name: string }) {
       setError(shown);
       if (action === 'hold') setHoldAnswer(shown);
     }
-    // The button that was pressed was disabled meanwhile; unless something else has the focus, it gets it back.
-    setFocusRequest({ target: focusTo ?? origin });
+    // Where the keyboard goes if the pressed button is gone or disabled is decided after the page has changed.
+    if (focusTo) setFocusRequest({ target: focusTo });
     pollerRef.current?.refresh();
     return result.ok;
   }
