@@ -45,7 +45,7 @@ The integration tests talk to the running stack, so start it first (above). If i
 | Command | What it runs | Needs |
 |---|---|---|
 | `npm test` | Unit, core and integration tests. T1 to T5 are in the integration part | The stack |
-| `npm run test:unit` | Unit tests only | Nothing running |
+| `npm run test:unit` | Unit tests only | No Docker, but run `npm run build` once first: some unit tests import the built packages, and without it 4 files fail with `Failed to resolve entry for package` |
 | `npm run test:resilience` | Slow tests that stop, pause and kill containers (database restart, broker outage, worker crash, and so on). Not part of `npm test`. They take many minutes and leave the stack healthy; run them in batches (`npm run test:resilience -- <file>`) if your terminal limits a command's time | The stack |
 | `npm run test:e2e` | Browser tests with Playwright against the page on port 3000 | The stack, and once: `npx playwright install chromium` |
 | `npm run coverage` | Branch coverage of `packages/booking-core` | The stack |
@@ -69,7 +69,7 @@ Full output and the setup: [evidence/load-test-results.txt](evidence/load-test-r
 
 - **Correctness:** zero double bookings and exit code 0 in every recorded run.
 - **Speed, users arriving over a minute (`--window 60`):** the target of p95 under 500 ms was met in every recorded run. Three runs kept in full gave 10, 11 and 11 ms. The highest figure recorded is 372 ms, quoted in the evidence file from the work record; its full output was not kept.
-- **Speed, users arriving within 10 seconds (the default, a harder test):** the target was **missed in some runs**. Kept output shows p95 of 555, 2084, 3451 and 3380 ms in four runs, against 22 to 311 ms in the other 11 of those 15 runs. The evidence file also quotes 2503 and 1557 ms from the work record, without their output. Six later runs on the final code of the review task gave 7 to 11 ms.
+- **Speed, users arriving within 10 seconds (the default, a harder test):** the target was **missed in some runs**. Kept output shows p95 of 555, 2084, 3451 and 3380 ms in four runs, against 22 to 311 ms in the other 11 of those 15 runs. The evidence file also quotes 2503 and 1557 ms from the work record, without their output. Before those 15, 14 exploratory runs with an earlier version of the script (no per-operation lines, only the p95 kept) were also made at the 10 second window. Five of them missed: 3104, 670, 1115, 3810 and 889 ms, so the worst figure recorded is 3810 ms. Six later runs on the final code of the review task gave p95 of 7, 8 and 8 ms at the 10 second window and 10, 11 and 11 ms with `--window 60`.
 - **Cause:** suspected, not proven. Writes for one event wait for one lock, and the time the database needs to flush its log to disk grew in the slowest runs that were measured. The slow runs fit slow disk flushes on the host while other containers on the machine were busy. The flush time was not measured in every slow run. Nothing was changed in the application for this.
 
 ## Stop and clean up
@@ -190,13 +190,13 @@ An AI wrote most of this code and the first version of the plan. These are the m
 
 ## Evidence
 
-Everything here was produced by commands run on this repository. Each file names its command, date and code version at the top.
+Everything here was produced by commands run on this repository. Most files name their command, date, machine and code version at the top; the exceptions are listed under the table.
 
 | File | What it shows |
 |---|---|
 | [evidence/integration-tests.txt](evidence/integration-tests.txt) | `npm test` on the code of the review task: 55 files, 376 tests; and the 87 browser tests of that run |
 | [evidence/clean-clone.txt](evidence/clean-clone.txt) | `scripts/verify-clean-clone.sh` on the final code: fresh clone, one command, 500 free seats, restart keeps data, `npm test` (55 files, 388 tests) and the load script |
-| [evidence/readme-walkthrough.txt](evidence/readme-walkthrough.txt) | The commands of this README followed in a fresh clone: start, the two curl examples, `npm test` (55 files, 388 tests), the load script, stop, start, `down` and `down -v` |
+| [evidence/readme-walkthrough.txt](evidence/readme-walkthrough.txt) | The commands of this README followed in a fresh clone: start, the two curl examples, `npm test` (55 files, 388 tests), the load script, stop, start, `down` and `down -v`; then `test:unit` before and after the build, `typecheck`, `lint` and `format:check` |
 | [evidence/resilience-tests.txt](evidence/resilience-tests.txt), [evidence/i01-resilience.txt](evidence/i01-resilience.txt) | Outage and crash tests, with the mutation checks |
 | [evidence/load-test-results.txt](evidence/load-test-results.txt) | Load runs, the samples taken during one, query plans, and the diagnosis of the slow runs |
 | [evidence/coverage.txt](evidence/coverage.txt) | Branch coverage and why the target was missed |
@@ -204,4 +204,8 @@ Everything here was produced by commands run on this repository. Each file names
 | `evidence/phase0-*.txt` | Early checks before any code existed (a model of the design, a test-runner trial, a self-check against a stand-in). They are not evidence for the application |
 | `evidence/*.png` | Screenshots of the page in both languages, on a desktop and a phone |
 
-The machine, the versions and the workload of each run are at the top of each file.
+Where a file lacks a detail, it is missing from the file and has not been added afterwards:
+
+- No date: `evidence/f02-npm-test.txt`, `evidence/i01-resilience.txt`, `evidence/review.md`.
+- No machine: `evidence/coverage.txt`, `evidence/f02-npm-test.txt`, `evidence/i01-resilience.txt`, `evidence/review.md`, and two of the early `phase0` files (the test-runner trial and the self-check).
+- No commit: `evidence/coverage.txt`, `evidence/i01-resilience.txt`, `evidence/review.md`, `evidence/load-test-results.txt` (it names the task whose code it ran), `evidence/integration-tests.txt` and `evidence/resilience-tests.txt` (they name the task, not a hash). The other files name a commit.

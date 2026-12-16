@@ -6,7 +6,7 @@ The acceptance table is [SPEC §10](../SPEC.md#10-acceptance). This file says ho
 
 | Level | Where | Needs | Purpose |
 |---|---|---|---|
-| Unit | [tests/unit](../tests/unit) | Nothing running | Pure rules (allocation order, fingerprint, user-id decoding), configuration, log redaction, the Nginx and Compose files, the load report, the web page's helper code |
+| Unit | [tests/unit](../tests/unit) | No services, but `npm run build` first (some tests import the built packages; `npm test` builds for you) | Pure rules (allocation order, fingerprint, user-id decoding), configuration, log redaction, the Nginx and Compose files, the load report, the web page's helper code |
 | Core | [tests/core](../tests/core) | The Compose PostgreSQL (after a build) | Transactional code called directly: deadline equality, release, relay, reconciler, consumer, a real deadlock, confirm against expiry in both orders, the broker through a proxy |
 | Integration | [tests/integration](../tests/integration) | The whole stack from `docker compose up` | Real HTTP through the gateway, real database, real workers. T1 to T5 live here |
 | Resilience | [tests/resilience](../tests/resilience) | The whole stack; stops, pauses and kills its containers | Outages and crashes. Slow (minutes), with its own config file; **not part of `npm test`** |

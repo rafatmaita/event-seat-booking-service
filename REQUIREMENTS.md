@@ -183,7 +183,7 @@ SPEC.md is followed in each case.
 
 ## Evidence used in this file
 
-Each file states its command, date, machine and the code it ran on. Counts are those the files show; they grow as tests are added.
+Most files state their command, date, machine and the code they ran on. Some lack one of these (for example `coverage.txt` names no commit, and `i01-resilience.txt` has no date, machine or commit); the list is in the Evidence section of the [README](README.md). Counts are those the files show; they grow as tests are added.
 
 | File | What it contains | Counts shown |
 |---|---|---|

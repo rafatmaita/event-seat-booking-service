@@ -1,11 +1,13 @@
 # README walkthrough from a fresh clone (L01)
+# Date: 2026-12-16 (local time UTC+03:00; the first part ran at about 10:55 local, the second part is dated at its heading).
+# Machine: Apple M5 (arm64), macOS 27.2.1, Docker 29.8.2 (Docker Desktop), Node v24.21.0, pnpm 12.29.0 via npx.
 # What this is: the commands of README.md, followed in a clone of the repository at commit 3d700f2 (the code of the final
 # review task; L01 changed documents only), in its own Compose project, with its own image names, after the development
 # stack was stopped with `docker compose stop` (ports 8080 and 3000 are fixed in compose.yaml). The development stack was
 # started again afterwards, and its row counts (events, seats, booked seats, bookings, holds, outbox rows) were the same
 # before and after: 9, 4500, 3500, 1422, 1422, 1422. The clone's containers, volumes, network and two images were removed.
-# Not in this file: the resilience tests, the browser tests and `npm run coverage`, which the README also lists. They were
-# run on the development stack (see the commit), not in the clone.
+# Not followed in a clone: the resilience tests, the browser tests and `npm run coverage`, which the README also lists. They were
+# run on the development stack (see the commit), not in the clone. See also the last section of this file.
 # Times: Vitest's "Start at" line is the host's local time (UTC+03:00). Local paths were replaced by <project root>.
 # Only the last lines of the install, test and load output were kept (the first lines are progress noise). Nothing was
 # edited except the path.
@@ -95,3 +97,72 @@ left containers:
 left volumes:
 (none above = clean)
 DONE
+
+## Second part: the static and unit commands, in a fresh clone (added after review)
+# Date: 2026-12-16, 11:22 local time (UTC+03:00). Same machine and versions as above. Clone of commit 9c0ee75 made with
+# `git clone` into a scratch folder, then `npx pnpm@12.29.0 install --frozen-lockfile`. No Docker was needed for any of
+# these. Only the last lines of each output are kept; the clone's folder is shown as <clone>.
+# The first `npm run test:unit` was run BEFORE `npm run build`, as the README used to allow: 4 files fail with
+# "Failed to resolve entry for package @booking/worker" (and @booking/messaging). The README now says to build first.
+
+$ npm run test:unit
+       | ^
+      2| import { startHeartbeat, startLoop } from '@booking/worker';
+      3| import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  4 failed | 17 passed (21)
+      Tests  155 passed (155)
+   Start at  11:22:21
+   Duration  722ms (tests 46%, transform 34%, import 14%, worker 5%)
+
+exit=1
+
+$ npm run build
+Prisma schema loaded from prisma/schema.prisma.
+
+✔ Generated Prisma Client (7.10.1) to ./src/generated in 19ms
+
+exit=0
+
+$ npm run test:unit
+
+
+ RUN  v5.1.2 <clone>
+
+
+ Test Files  21 passed (21)
+      Tests  181 passed (181)
+   Start at  11:22:24
+   Duration  1.34s (tests 66%, transform 20%, import 14%, worker 1%)
+
+exit=0
+
+$ npm run typecheck
+Prisma schema loaded from prisma/schema.prisma.
+
+✔ Generated Prisma Client (7.10.1) to ./src/generated in 24ms
+
+exit=0
+
+$ npm run lint
+
+> event-seat-booking-service@0.0.0 lint
+> eslint .
+
+exit=0
+
+$ npm run format:check
+
+> event-seat-booking-service@0.0.0 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+exit=0
+
+# Still not followed in a clone: `npm run test:core`, `test:integration` alone, `test:resilience`, `test:e2e` and
+# `npm run coverage` (see the first part of this file for what was followed). `npm run typecheck` and `npm run lint`
+# were run after the build above; lint was not run on a clone that had not been built.
