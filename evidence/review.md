@@ -124,8 +124,9 @@ The control-character check, the `pnpm audit` result and the web page fixes are 
 Four AI readers each read the finished project from one angle (the brief against the delivered files, the core code and
 its design documents, the edges of the web page and the API, and whether every claim in the documents is true). A second
 AI reader then checked every finding on its own, and where the two differed the second reader's fix was used. No human
-reviewed the code. The review was read-only: nothing was run in it, so every finding comes from reading the files, and
-the fixes below were each run afterwards.
+reviewed the code. The review changed nothing and ran nothing against the application. A few small shell checks were made
+(a placeholder in a curl command, a failing pipeline under pipefail, a trial print of a document). The behaviour and test
+changes below were run afterwards; the `diagnose()` branch and the new client-error log text were not exercised.
 
 The findings file lists 28 findings: 23 for the code and documents on this branch, and 5 about material that is not on
 this branch (they belong to a later task). Of the 23, 22 were confirmed as written and 1 (`truth12`) was half refuted: its
