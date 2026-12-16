@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { hold } from '../support/api.js';
 import { newUser } from '../support/api.js';
-import { anySeatButton, expect, seatButton, signIn, test } from './fixtures.js';
+import { anySeatButton, expect, openSection, seatButton, signIn, test } from './fixtures.js';
 
 test('shows 500 seats and at most 6 can be selected', async ({ page, userName }) => {
   await signIn(page, userName);
@@ -112,21 +112,20 @@ test('the server render carries the language and direction of a saved language',
   expect(english).toMatch(/<html[^>]*dir="ltr"/);
 });
 
-/** The geometry the user sees: every seat is whole inside the map's scrollable area, and no two seats overlap. */
+/** The geometry the user sees: every seat that is drawn is whole inside the map, and no two seats overlap. */
 async function seatGeometry(page: Page) {
   return page.evaluate(() => {
     const map = document.querySelector('[data-testid="seat-map"]')!;
-    map.scrollLeft = 0; // the start edge in either direction
     const box = map.getBoundingClientRect();
-    const seats = [...document.querySelectorAll<HTMLElement>('[data-seat]')].map((el) => ({
-      id: el.dataset['seat']!,
-      rect: el.getBoundingClientRect(),
-    }));
+    const seats = [...document.querySelectorAll<HTMLElement>('[data-seat]')]
+      .map((el) => ({ id: el.dataset['seat']!, rect: el.getBoundingClientRect() }))
+      .filter((seat) => seat.rect.width > 0); // on a phone only the open section is drawn
     const first = document.querySelector('[data-seat="A-1-1"]')!.getBoundingClientRect();
     const rowNumber = document.querySelector('.row-number')!.getBoundingClientRect();
-    const rtl = getComputedStyle(map).direction === 'rtl';
-    // After scrolling to the start, nothing may lie outside the map on the start side.
-    const clippedAtStart = [first, rowNumber].some((r) => (rtl ? r.right > box.right : r.left < box.left));
+    // There is nothing to scroll sideways, so nothing may lie outside the map or the screen on either side.
+    const outside = [rowNumber, ...seats.map((seat) => seat.rect)].filter(
+      (r) => r.left < Math.max(0, box.left - 1) || r.right > Math.min(window.innerWidth, box.right + 1),
+    ).length;
     let overlaps = 0;
     for (let a = 0; a < seats.length; a++) {
       for (let b = a + 1; b < seats.length; b++) {
@@ -136,8 +135,9 @@ async function seatGeometry(page: Page) {
       }
     }
     return {
-      seatSize: first.width,
-      clippedAtStart,
+      drawn: seats.length,
+      seat: { width: first.width, height: first.height },
+      outside,
       overlaps,
       pageWidth: document.documentElement.scrollWidth,
       viewport: window.innerWidth,
@@ -149,7 +149,7 @@ test.describe('at 375 px, with a finger', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 
   for (const locale of ['en', 'ar']) {
-    test(`the first seat and the row number can be scrolled into view (${locale})`, async ({
+    test(`a whole section fits across the screen, with seats a finger can hit (${locale})`, async ({
       page,
       context,
       userName,
@@ -161,8 +161,11 @@ test.describe('at 375 px, with a finger', () => {
       await page.locator('form button[type="submit"]').click();
       await expect(page.locator('[data-seat]')).toHaveCount(500);
       const g = await seatGeometry(page);
-      expect(g.seatSize).toBeGreaterThanOrEqual(40); // the coarse-pointer size is really in force
-      expect(g.clippedAtStart).toBe(false);
+      expect(g.drawn).toBe(100);
+      // Ten seats across 375 px leave 32 px each; there is no dead space between them (WCAG 2.2 asks for 24).
+      expect(g.seat.width).toBeGreaterThanOrEqual(32);
+      expect(g.seat.height).toBeGreaterThanOrEqual(40);
+      expect(g.outside).toBe(0);
       expect(g.overlaps).toBe(0);
       expect(g.pageWidth).toBeLessThanOrEqual(g.viewport);
     });
@@ -177,30 +180,73 @@ test.describe('on a tablet, with a finger', () => {
     await expect(anySeatButton(page)).toHaveCount(500);
     const g = await seatGeometry(page);
     expect(g.overlaps).toBe(0);
-    expect(g.clippedAtStart).toBe(false);
+    expect(g.drawn).toBe(500);
+    expect(g.outside).toBe(0);
     // Tapping the middle of the last seat of a row picks that seat, not its neighbour in the next section.
     await page.locator('[data-seat="A-1-10"]').tap();
     await expect(page.getByTestId('selection')).toContainText('A-1-10');
   });
 });
 
-test.describe('at 375 px', () => {
+test.describe('on a phone the map shows one section at a time', () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test('only the map scrolls sideways, never the page', async ({ page, userName }) => {
-    await signIn(page, userName);
-    await expect(anySeatButton(page)).toHaveCount(500);
-    const sizes = await page.evaluate(() => {
-      const map = document.querySelector('[data-testid="seat-map"]')!;
-      return {
-        pageWidth: document.documentElement.scrollWidth,
-        viewport: window.innerWidth,
-        mapScrollable: map.scrollWidth > map.clientWidth,
-        mapOverflow: getComputedStyle(map).overflowX,
-      };
+  for (const width of [375, 320]) {
+    test(`nothing scrolls sideways at ${width} px, neither the page nor the map`, async ({ page, userName }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await signIn(page, userName);
+      await expect(anySeatButton(page)).toHaveCount(100);
+      const sizes = await page.evaluate(() => {
+        const map = document.querySelector('[data-testid="seat-map"]')!;
+        return {
+          page: document.documentElement.scrollWidth - window.innerWidth,
+          map: map.scrollWidth - map.clientWidth,
+        };
+      });
+      expect(sizes.page).toBeLessThanOrEqual(0);
+      expect(sizes.map).toBeLessThanOrEqual(0);
     });
-    expect(sizes.pageWidth).toBeLessThanOrEqual(sizes.viewport);
-    expect(sizes.mapScrollable).toBe(true);
-    expect(sizes.mapOverflow).toBe('auto');
+  }
+
+  test('the plan opens a section, says which one is open and counts what is selected there', async ({
+    page,
+    userName,
+  }) => {
+    await signIn(page, userName);
+    const planButton = (section: string) => page.locator(`button[data-section="${section}"]`);
+    await expect(planButton('A')).toHaveAttribute('aria-current', 'true');
+    await seatButton(page, 'A-2-3', 'free').click();
+
+    await openSection(page, 'D');
+    await expect(planButton('D')).toHaveAttribute('aria-current', 'true');
+    await expect(planButton('A')).not.toHaveAttribute('aria-current');
+    await expect(page.locator('[data-seat="A-2-3"]')).toBeHidden();
+    await seatButton(page, 'D-4-5', 'free').click();
+
+    // What was chosen in a section that is not shown is still selected, and still said.
+    await expect(page.getByTestId('selection')).toContainText('A-2-3, D-4-5');
+    await expect(planButton('A')).toHaveAccessibleName(/Section A.*1 selected/);
   });
+
+  test('the arrow keys go on into the next section, which opens', async ({ page, userName }) => {
+    await signIn(page, userName);
+    await page.locator('[data-seat="A-10-10"]').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-seat="B-1-1"]')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('[data-seat="A-10-10"]')).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(page.locator('[data-seat="E-10-10"]')).toBeFocused();
+  });
+});
+
+test('a selected seat can be taken out on its own, and the focus stays on the page', async ({ page, userName }) => {
+  await signIn(page, userName);
+  await seatButton(page, 'C-1-1', 'free').click();
+  await seatButton(page, 'C-1-2', 'free').click();
+  await page.getByRole('button', { name: 'Remove C-1-1' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(seatButton(page, 'C-1-1', 'free')).toBeVisible();
+  await expect(seatButton(page, 'C-1-2', 'selected')).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
 });

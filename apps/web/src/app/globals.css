@@ -1,23 +1,28 @@
+/* The "Poster" design: docs/UI_DESIGN.md says what each colour is for. */
 :root {
-  --paper: #f3eee4;
-  --card: #fffdf8;
-  --ink: #1d2733;
-  --muted: #55606b;
-  --line: #c9bfac;
-  --teal: #0b5553;
-  --amber: #a34a05;
-  --amber-tint: #fde6c4;
-  --focus: #1d4ed8;
-  --seat: 2rem;
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  color-scheme: light;
-}
+  --ink: #1e1233;
+  --ink-soft: #3b2a5c;
+  --muted: #5f5573;
+  --paper: #fff;
+  --panel: #f6f3fa;
+  --line: #ddd6e6;
+  --orange: #ff6a3d;
+  --sun: #ffd35c;
+  --violet: #9583ea;
+  --violet-strong: #6f59d6;
+  --red: #d2330f;
+  --green: #0b7a5c;
+  --grey: #e4dfea;
+  --grey-mark: #665c78;
 
-@media (pointer: coarse) {
-  :root {
-    --seat: 2.5rem; /* a finger needs more room than a mouse */
-  }
+  --notch: max(env(safe-area-inset-left), env(safe-area-inset-right));
+  --gutter: max(1rem, var(--notch));
+  --radius: 10px;
+  --row: 2.5rem; /* the height of a row of seats: a finger needs more than a mouse */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --sans: 'Alexandria Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
+  accent-color: var(--ink);
 }
 
 * {
@@ -26,69 +31,122 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  scrollbar-color: var(--violet) transparent;
 }
 
 body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font: 1rem/1.5 var(--sans);
+  font: 400 0.9375rem/1.55 var(--sans);
+  caret-color: var(--red);
+}
+
+::selection {
+  background: var(--sun);
+  color: var(--ink);
 }
 
 h1,
 h2,
 h3 {
-  font-family: var(--serif);
   line-height: 1.2;
+  margin: 0;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+p {
   margin: 0;
 }
 
-button,
-input {
-  font: inherit;
-  color: inherit;
-}
+/* ---- Controls ---- */
 
 button,
-input {
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  background: var(--card);
-  min-height: 2.5rem;
-  padding-inline: 0.9rem;
+input,
+select {
+  font: inherit;
+  color: inherit;
+  min-height: 2.75rem;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  padding-inline: 1rem;
 }
 
 button {
+  touch-action: manipulation; /* two quick taps are two seats, not a zoom */
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 550;
 }
 
 button.primary {
   background: var(--ink);
-  color: var(--card);
+  color: #fff;
 }
 
 button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
-/* Only the sticky selection panel on a phone shows this copy of the answer. */
-.hold-answer {
-  display: none;
+button.wide {
+  width: 100%;
 }
 
 button.link {
   border: 0;
   background: none;
-  min-height: 0;
+  min-height: 2rem;
   padding: 0;
-  color: var(--teal);
+  font-weight: 500;
   text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+button.quiet {
+  background: transparent;
+  min-height: 2.5rem;
+  padding-inline: 0.85rem;
+  font-size: 0.875rem;
+}
+
+/* The arrow is drawn from two gradients, so it keeps the same distance from the edge in every browser. */
+select {
+  --arrow: calc(100% - 1.15rem);
+  appearance: none;
+  padding-inline: 0.75rem 2.25rem;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--ink) 50%) var(--arrow) 55% / 0.4rem 0.4rem no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--ink) 50%) calc(var(--arrow) + 0.4rem) 55% / 0.4rem 0.4rem no-repeat,
+    var(--paper);
+}
+
+:dir(rtl) select {
+  --arrow: 0.75rem;
+}
+
+@media (hover: hover) {
+  button:not(:disabled, .seat, .primary, .link, .plan-section, .disclosure):hover {
+    background: rgb(30 18 51 / 8%);
+  }
+
+  button.primary:not(:disabled):hover {
+    background: var(--ink-soft);
+  }
+
+  button.link:hover {
+    text-decoration-thickness: 2px;
+  }
 }
 
 :focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -105,409 +163,842 @@ button.link {
   white-space: nowrap;
 }
 
+.icon {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+  vertical-align: -0.2em;
+}
+
 .muted {
   color: var(--muted);
 }
 
-.shell {
-  max-width: 76rem;
-  margin-inline: auto;
-  padding: 1rem;
-  display: grid;
-  gap: 1rem;
-}
-
-.shell-narrow {
-  max-width: 30rem;
-  padding-block: 3rem;
-}
-
-.name-form {
-  display: grid;
-  gap: 0.6rem;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 1.5rem;
-}
-
-.name-heading {
-  font-size: 1.75rem;
-}
-
-.name-form label {
-  font-weight: 600;
-  margin-top: 0.5rem;
-}
-
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
-  margin-top: 0.5rem;
 }
 
 .field-error {
-  color: #9b1c1c;
+  color: #a82408;
   font-weight: 600;
-  margin: 0;
+}
+
+/* ---- The bar and the poster ---- */
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  padding: 0.75rem max(var(--gutter), (100% - 80rem) / 2);
+  background: var(--orange);
 }
 
 .who {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  color: var(--muted);
+  gap: 0.6rem;
+  flex: 1;
+  min-width: 0;
 }
 
-/* The page opens like a ticket: the event on the left, a perforated stub on the right. */
-.ticket {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  border-inline-start: 8px solid var(--teal);
+.who-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
 }
 
-.ticket-main {
-  padding: 1.1rem 1.25rem;
+.who button,
+.lang-switch {
+  flex: none;
 }
 
-.ticket h1 {
-  font-size: clamp(1.6rem, 5vw, 2.4rem);
+.poster {
+  position: relative;
+  overflow: hidden;
+  background: var(--orange);
+  padding: 0.75rem max(var(--gutter), (100% - 80rem) / 2) 1.5rem;
+}
+
+.poster-art {
+  position: absolute;
+  inset-inline-end: max(-4rem, (100% - 80rem) / 2 - 4rem);
+  bottom: 0;
+  height: 94%;
+  width: auto;
+}
+
+.poster-text {
+  position: relative;
+}
+
+.poster h1 {
+  font-size: clamp(2.1rem, 1.5rem + 2.6vw, 3.5rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+}
+
+/* Arabic letters join, so they are never spaced, and their dots and tails need a taller line. */
+:lang(ar) :is(.poster h1, .name-heading) {
+  letter-spacing: 0;
+  line-height: 1.4;
 }
 
 .when {
-  margin: 0.35rem 0 0;
-  font-size: 1.05rem;
+  margin-top: 0.85rem;
+  font-size: 1.0625rem;
+  font-weight: 500;
 }
 
-.ticket-stub {
+.left {
+  margin-top: 0.15rem;
+  font-weight: 500;
+}
+
+.zone,
+.seat-id {
+  white-space: nowrap;
+}
+
+/* ---- The name form ---- */
+
+.page-welcome {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--orange);
+}
+
+.welcome {
+  position: relative;
+  flex: 1;
   display: grid;
-  align-items: center;
-  padding: 1rem 1.25rem;
-  border-inline-start: 2px dashed var(--line);
+  align-content: start;
+  justify-items: center;
+  overflow: hidden;
+  padding: clamp(1.5rem, 8vh, 5rem) var(--gutter) 14rem;
+}
+
+.welcome .poster-art {
+  inset-inline: 50% auto;
+  height: clamp(11rem, 42vh, 24rem);
+  transform: translateX(-50%);
+}
+
+:dir(rtl) .welcome .poster-art {
+  transform: translateX(50%);
+}
+
+.name-form {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 0.5rem;
+  width: min(100%, 27rem);
+}
+
+.name-heading {
+  font-size: clamp(2.1rem, 1.5rem + 3vw, 3.25rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  margin-bottom: 0.5rem;
+}
+
+.name-form label {
   font-weight: 600;
+  margin-top: 1rem;
 }
 
-.ticket-stub p {
-  margin: 0;
+.name-form input {
+  min-height: 3.25rem;
+  font-size: 1.125rem;
 }
 
-@media (max-width: 40rem) {
-  .ticket {
-    grid-template-columns: 1fr;
-  }
-  .ticket-stub {
-    border-inline-start: 0;
-    border-top: 2px dashed var(--line);
-  }
+.name-form .field-error {
+  color: var(--ink);
 }
+
+.name-form .actions {
+  margin-top: 0.5rem;
+}
+
+.name-form .actions button {
+  min-height: 3rem;
+  padding-inline: 1.5rem;
+}
+
+/* ---- Messages ---- */
 
 .notice {
-  margin: 0;
-  padding: 0.7rem 1rem;
-  border-radius: 6px;
-  background: #dcebe9;
-  border: 1px solid var(--teal);
+  padding: 0.8rem 1rem;
+  border-radius: var(--radius);
+  background: #dff3ea;
+  color: #053d2d;
+  font-weight: 500;
 }
 
-.notice:empty {
-  display: none;
+.notice .muted {
+  color: inherit;
+}
+
+.notice > .icon,
+.notice [role='alert'] > .icon {
+  margin-inline-end: 0.5rem;
 }
 
 .notice-offline {
-  background: var(--amber-tint);
-  border-color: var(--amber);
+  background: #fff0c2;
+  color: #4b3300;
 }
 
-.panel {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0.9rem 1.1rem;
+.notice-error {
+  background: #ffe4dc;
+  color: #7a1a05;
 }
 
-.panel h2 {
-  font-size: 1.1rem;
-  margin-bottom: 0.3rem;
+.notice-error p {
+  margin-top: 0.2rem;
 }
 
-.panel p {
-  margin: 0.2rem 0;
+.notice-offer {
+  background: var(--sun);
+  color: var(--ink);
+  display: grid;
+  gap: 0.15rem;
+}
+
+.notice-offer .countdown {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.notice-offer .countdown-time {
+  font-size: 1.375rem;
+}
+
+.notice:focus-visible {
+  outline-offset: -3px;
+}
+
+/* ---- The venue ---- */
+
+.map-area {
+  min-width: 0;
+}
+
+.map-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 1.5rem;
 }
 
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
+  gap: 0.35rem 1.1rem;
   list-style: none;
   margin: 0;
   padding: 0;
+  font-size: 0.875rem;
 }
 
 .legend li {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.35rem;
 }
 
-/* The map is the only thing that scrolls; the page never does sideways. */
-.seat-map {
-  overflow: auto;
-  max-height: min(75vh, 48rem);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 1rem;
-  overscroll-behavior: contain;
+.map-hint {
+  font-size: 0.8125rem;
 }
 
-.stage {
-  width: min(100%, 40rem);
-  margin: 0 auto 1.25rem;
-  min-width: 18rem;
-  padding: 0.5rem;
-  text-align: center;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--card);
-  background: var(--ink);
-  border-radius: 2rem 2rem 0.4rem 0.4rem;
+/* A finger has no arrow keys. The text stays the description of the map for a screen reader. */
+@media (hover: none) {
+  .map-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
-.sections {
+.map-loading {
+  min-height: 40rem;
   display: grid;
-  /* A column is never narrower than one row (number, 10 seats, 10 gaps), so seats never overlap or spill out of
-     their column. A narrow map scrolls instead; content starts at the scrollable edge, so nothing is clipped. */
-  grid-template-columns: repeat(auto-fit, minmax(calc(1.4rem + 10 * var(--seat) + 40px), 1fr));
-  gap: 1.5rem 2rem;
-  justify-items: safe center;
+  place-content: center;
+}
+
+/* The stage hangs from the top of the map, in the orange of the poster above it. */
+.stage {
+  width: min(100%, 34rem);
+  margin: 1rem auto 1.25rem;
+  padding: 0.55rem 1rem 0.9rem;
+  text-align: center;
+  font-weight: 650;
+  background: var(--orange);
+  border-radius: 6px 6px 50% 50% / 6px 6px 100% 100%;
+}
+
+.section {
+  --number-column: 1.25rem;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+  padding-inline: 0.25rem;
+  font-size: 0.875rem;
 }
 
 .section h3 {
   font-size: 1rem;
-  margin-bottom: 0.5rem;
-  /* The map is left to right in every language and scrolls from its left edge, so the heading stays at that
-     edge; the text inside keeps its own direction. */
-  text-align: left;
+  font-weight: 650;
 }
 
 .seat-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--number-column) repeat(10, minmax(0, 1fr));
   align-items: center;
-  gap: 4px;
-  margin-bottom: 4px;
 }
 
-.row-number {
-  width: 1.4rem;
+.row-number,
+.column-numbers {
   font-size: 0.75rem;
   color: var(--muted);
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .seat {
-  position: relative;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: var(--seat);
-  height: var(--seat);
+  display: grid;
+  width: 100%;
+  height: var(--row);
   min-height: 0;
-  padding: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+
+.seat-face {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1px;
   border-radius: 6px;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
   line-height: 1;
 }
 
 .seat-mark {
-  font-size: 0.6rem;
-  line-height: 1;
+  display: grid;
+  font-size: 0.75rem;
 }
 
-.seat-mark:empty {
-  display: none;
+.seat-free .seat-face {
+  background: var(--violet);
 }
 
-.seat-free {
-  background: var(--card);
-  border: 2px solid var(--ink);
+.seat-held .seat-face {
+  background: #fff;
+  border: 1.5px dashed var(--grey-mark);
+  color: var(--grey-mark);
 }
 
-.seat-held {
-  background: repeating-linear-gradient(45deg, #d6cfbf 0 4px, #efe9dc 4px 8px);
-  border: 2px dashed #6f6858;
-  color: #3f3b32;
-  cursor: not-allowed;
+.seat-booked .seat-face {
+  background: var(--grey);
+  color: var(--grey-mark);
 }
 
-.seat-booked {
-  background: #3a3f47;
-  border: 2px solid #3a3f47;
+.seat-mine .seat-face {
+  background: var(--green);
   color: #fff;
+}
+
+.seat-selected .seat-face {
+  background: var(--red);
+  color: #fff;
+}
+
+.seat-held,
+.seat-booked {
   cursor: not-allowed;
 }
 
 .seat-mine {
-  background: var(--teal);
-  border: 2px solid var(--teal);
-  color: #fff;
-  cursor: default;
-}
-
-.seat-selected {
-  background: var(--amber-tint);
-  border: 3px solid var(--amber);
-  font-weight: 800;
-}
-
-.seat-sample {
   cursor: default;
 }
 
 .seat:focus-visible {
+  position: relative;
   z-index: 1;
+  outline-offset: 0;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .seat {
-    transition: background-color 0.15s;
-  }
+.seat-sample {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 1px;
+  cursor: default;
 }
 
-.notice-error {
-  background: #fbe4e1;
-  border-color: #9b1c1c;
+/* The small plan of the venue that chooses a section on a phone. */
+.plan {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
 }
 
-.notice-error p {
-  margin: 0.2rem 0 0;
-  font-weight: 600;
+.plan-section {
+  position: relative;
+  grid-column: span 2;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 3.75rem;
+  padding: 0.35rem;
+  border: 1.5px solid var(--line);
+  line-height: 1.25;
 }
 
-.countdown {
-  margin: 0.4rem 0;
+.plan-section:nth-child(4) {
+  grid-column: 2 / span 2;
 }
 
-.countdown-time {
-  font-family: var(--serif);
-  font-size: 2rem;
+.plan-letter {
+  font-size: 1.25rem;
   font-weight: 700;
+}
+
+.plan-free {
+  font-size: 0.8125rem;
+  font-weight: 450;
+}
+
+.plan-full {
+  background: var(--grey);
+}
+
+.plan-section[aria-current] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.plan-chosen {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  min-width: 1.4rem;
+  padding: 0.15rem 0.3rem;
+  border-radius: 1rem;
+  background: var(--red);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.1rem;
+  text-align: center;
+}
+
+/* ---- The panels ---- */
+
+.panel {
+  background: var(--panel);
+  border-radius: 14px;
+  padding: 1.1rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.selection-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.selection-note {
+  font-size: 0.875rem;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.tag {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  background: var(--paper);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.panel ul {
-  margin: 0.2rem 0;
-  padding-inline-start: 1.2rem;
+button.tag-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.25rem;
+  padding-inline: 0.65rem 0.5rem;
+  border: 1.5px solid var(--red);
 }
 
-.topbar {
-  max-width: 76rem;
-  margin-inline: auto;
-  padding: 0.75rem 1rem 0;
+.tag-button .tag {
+  padding: 0;
+  background: none;
+}
+
+.tag-button .icon {
+  font-size: 0.75rem;
+}
+
+/* Only the sticky selection panel on a phone shows this copy of the answer. */
+.hold-answer {
+  display: none;
+}
+
+.hold-panel {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.1rem;
+  border-radius: 14px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.hold-top {
   display: flex;
-  justify-content: flex-end;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
-.lang-switch {
-  min-width: 6rem;
+.hold-panel h2:focus-visible,
+.hold-panel button:focus-visible {
+  outline-color: #fff;
 }
 
-.notice-offer {
-  background: var(--amber-tint);
-  border-color: var(--amber);
+.countdown {
+  display: flex;
+  flex-direction: column;
 }
 
-.notice-offer p {
-  margin: 0.2rem 0;
+.countdown-time {
+  font-size: 2rem;
+  font-weight: 750;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.hold-panel .countdown {
+  flex: none;
+  align-items: flex-end;
+}
+
+.hold-panel .countdown .muted {
+  color: #cdc3de;
+  font-size: 0.8125rem;
+}
+
+.hold-panel .countdown-time {
+  color: var(--sun);
+}
+
+.hold-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ink-soft);
+  overflow: hidden;
+}
+
+.hold-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--sun);
+  transform-origin: left;
+}
+
+:dir(rtl) .hold-bar span {
+  transform-origin: right;
+}
+
+.hold-urgent .countdown-time {
+  color: #ff9d7d;
+}
+
+.hold-urgent .hold-bar span {
+  background: var(--orange);
+}
+
+.hold-panel .tag {
+  background: var(--ink-soft);
+}
+
+.hold-until {
+  font-size: 0.875rem;
+  color: #e4dcf0;
+}
+
+.hold-panel button {
+  background: transparent;
+  border-color: #a493c2;
+}
+
+.hold-panel button.primary {
+  flex: 1;
+  background: var(--sun);
+  border-color: var(--sun);
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  .hold-panel button:not(:disabled, .primary):hover {
+    background: var(--ink-soft);
+  }
+
+  .hold-panel button.primary:not(:disabled):hover {
+    background: #ffe08a;
+    border-color: #ffe08a;
+  }
+}
+
+/* ---- Waitlist ---- */
+
+button.disclosure {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-block: -0.6rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: inherit;
+}
+
+.disclosure .icon {
+  transition: transform 0.2s var(--ease);
+}
+
+.disclosure[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+
+.waitlist > div {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.waitlist-useful {
+  background: #fff0c2;
+}
+
+.waitlist-useful .muted {
+  color: #5a4311;
 }
 
 .waitlist-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-  margin: 0.6rem 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
 }
 
-.waitlist-form label {
-  font-weight: 600;
+.field {
+  display: grid;
+  gap: 0.25rem;
+  align-content: end;
 }
 
-select {
-  font: inherit;
-  color: inherit;
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  background: var(--card);
-  min-height: 2.5rem;
-  padding-inline: 0.6rem;
+.field label {
+  font-weight: 550;
+  font-size: 0.875rem;
 }
 
-.panel .waitlist-entries {
+.waitlist-form button {
+  grid-column: 1 / -1;
+}
+
+.waitlist-entries,
+.tickets {
   list-style: none;
   padding: 0;
-  margin: 0.4rem 0 0;
+  margin: 0;
   display: grid;
-  gap: 0.5rem;
+  gap: 0.6rem;
 }
 
 .waitlist-entries li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem 1rem;
+  gap: 0.35rem 1rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid rgb(30 18 51 / 15%);
 }
 
 .waitlist-entries li > :last-child:is(button) {
   margin-inline-start: auto;
 }
 
-.seat-id {
-  white-space: nowrap;
+/* ---- Bookings: each one is a ticket with a stub ---- */
+
+.ticket {
+  border-radius: var(--radius);
+  background: var(--orange);
+  overflow: hidden;
 }
 
-.zone {
-  white-space: nowrap;
+.ticket-seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.75rem;
 }
 
-/* One column on a phone, in the order of the page: the map first, then what to do with the seats. */
+.ticket-stub {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-top: 2px dashed var(--panel);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* ---- One column: phones and tablets ----
+   The order of the page is the order of reading: the map first, then what to do with the seats. The panels are direct
+   children of .board, so the selection can stick to the screen. */
+
 .board {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
 }
 
-.map-area {
-  display: grid;
-  gap: 0.6rem;
+.board > :not(.poster, .side),
+.side > * {
+  margin: 1rem var(--gutter) 0;
 }
 
-.map-hint {
-  margin: 0;
-}
-
-/* The three panels are direct children of .board on a phone, so the selection can stick to the screen. */
 .side {
   display: contents;
 }
 
+.side > :last-child {
+  margin-bottom: 2rem;
+}
+
+/* An empty live region stays on the page for screen readers but takes no room. */
+.board > [role='status']:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 47.99rem) {
+  /* Two lines, so that beside the buttons a long name still shows its beginning. */
+  .who-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+
+  .legend {
+    gap: 0.35rem 0.6rem;
+    font-size: 0.75rem;
+  }
+
+  .legend li {
+    gap: 0.25rem;
+  }
+
+  .legend .seat-sample {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  .legend .seat-mark {
+    font-size: 0.625rem;
+  }
+
+  .stage {
+    margin-block: 0.75rem;
+    padding-block: 0.3rem 0.6rem;
+    font-size: 0.875rem;
+  }
+
+  .plan {
+    margin-bottom: 1rem;
+  }
+
+  .plan-section {
+    min-height: 3.25rem;
+  }
+
+  .section {
+    --number-column: 1.1rem;
+  }
+
+  .section:not([data-open]),
+  .column-numbers {
+    display: none;
+  }
+}
+
 @media (max-width: 63.99rem) {
+  /* A message stays in sight for a while, because the button that caused it is at the bottom of the screen. Then it
+     slides back to its own place at the top of the page. */
+  .board > .notice:not(.notice-offer) {
+    position: sticky;
+    top: 0.5rem;
+    z-index: 9;
+    animation: let-go 7s linear forwards;
+  }
+
+  @keyframes let-go {
+    0%,
+    95% {
+      top: 0.5rem;
+    }
+    100% {
+      top: -14rem;
+    }
+  }
+
   /* While seats are selected, Hold stays at the bottom of the screen. The panel is kept small. */
-  .selection-sticky {
+  .side > .selection-sticky {
     position: sticky;
     bottom: 0;
     z-index: 10;
-    border: 2px solid var(--ink);
-    padding-bottom: calc(0.6rem + env(safe-area-inset-bottom));
-    box-shadow: 0 -4px 12px rgb(29 39 51 / 20%);
+    margin-inline: 0;
+    padding: 0.75rem var(--gutter) calc(0.75rem + env(safe-area-inset-bottom));
+    gap: 0.5rem;
+    border-radius: 16px 16px 0 0;
+    background: var(--paper);
+    box-shadow: 0 -6px 24px rgb(30 18 51 / 22%);
   }
 
   .selection-sticky h2 {
@@ -518,16 +1009,15 @@ select {
     clip-path: inset(50%);
   }
 
-  .selection-sticky .primary {
-    width: 100%;
+  .selection-sticky .selection-note {
+    display: none;
   }
 
   .selection-sticky .hold-answer {
-    margin: 0.3rem 0;
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: #9b1c1c;
     display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #a82408;
   }
 
   /* A seat reached with the keyboard is scrolled to above the panel, not under it. The page sets --sticky-room to the
@@ -542,32 +1032,220 @@ select {
   }
 }
 
+/* The held seats take the same place. Not on a screen so low that they would cover the page. */
+@media (max-width: 63.99rem) and (min-height: 30rem) {
+  .board > .hold-panel {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 10;
+    margin: 0;
+    padding: 0.9rem var(--gutter) calc(0.9rem + env(safe-area-inset-bottom));
+    gap: 0.6rem;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -6px 24px rgb(30 18 51 / 30%);
+  }
+
+  .hold-panel .hold-until {
+    display: none;
+  }
+
+  html:has(.hold-panel) {
+    scroll-padding-bottom: calc(var(--hold-room, 14rem) + 0.5rem);
+  }
+
+  .board:has(> .hold-panel) {
+    padding-bottom: var(--hold-room, 14rem);
+  }
+
+  .hold-panel :is(button, h2) {
+    scroll-margin-bottom: calc(-1 * (var(--hold-room, 14rem) + 0.5rem));
+  }
+}
+
+/* ---- Every section at once ---- */
+
+@media (min-width: 48rem) {
+  .plan {
+    display: none;
+  }
+
+  .sections {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.5rem 0;
+    margin-inline: -0.75rem;
+  }
+
+  .section {
+    grid-column: span 2;
+    padding-inline: 0.75rem;
+  }
+
+  .section:nth-child(5) {
+    grid-column: 2 / span 2;
+  }
+}
+
+/* A mouse is exact, so the seats are smaller and quieter: the number shows when it is needed, the columns are numbered. */
+@media (min-width: 48rem) and (pointer: fine) {
+  :root {
+    --row: 1.6875rem;
+  }
+
+  .seat-free .seat-number,
+  .seat-face:has(.seat-mark) .seat-number {
+    display: none;
+  }
+
+  .seat-free:is(:hover, :focus-visible) .seat-number {
+    display: block;
+  }
+
+  .seat-free:hover .seat-face {
+    background: var(--violet-strong);
+    color: #fff;
+  }
+
+  .seat-row:hover > .row-number {
+    color: var(--ink);
+    font-weight: 700;
+  }
+}
+
+/* ---- The map with the panels beside it ---- */
+
 @media (min-width: 64rem) {
+  :root {
+    --gutter: max(1.5rem, var(--notch));
+  }
+
   .board {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+    grid-template-columns:
+      minmax(var(--gutter), 1fr) minmax(0, 58rem) 22rem
+      minmax(var(--gutter), 1fr);
+    grid-template-rows: repeat(6, auto) 1fr;
     align-items: start;
+    padding-bottom: 3rem;
   }
 
   .board > * {
+    grid-column: 2 / 4;
+  }
+
+  .board > :not(.poster, .side) {
+    margin-inline: 0;
+  }
+
+  .board > .poster {
     grid-column: 1 / -1;
   }
 
   .board > .map-area {
-    grid-column: 1;
+    grid-column: 2;
+    grid-row: 7;
+    margin: 1.5rem 0 0;
+    padding-inline-end: 2rem;
+  }
+
+  /* The held seats and the panels share the column. Both stay in sight while the map scrolls; the held seats come first,
+     and publish their height so that the panels start below them. */
+  .board > .hold-panel,
+  .board > .side {
+    grid-column: 3;
+    grid-row: 7;
+    position: sticky;
+  }
+
+  .board > .hold-panel {
+    top: 1rem;
+    margin-top: 1.5rem;
+    z-index: 1;
   }
 
   .board > .side {
-    grid-column: 2;
+    --side-top: 1rem;
     display: grid;
-    gap: 1rem;
+    gap: 0.75rem;
+    top: var(--side-top);
+    margin: 1.25rem -0.25rem 0;
+    /* On a low screen the column is taller than the window. It then scrolls by itself, so Hold stays in reach and the
+       bookings at its end do too. The padding is room for the focus ring. */
+    max-height: calc(100vh - var(--side-top) - 0.75rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 0.25rem;
+  }
+
+  .board:has(> .hold-panel) > .side {
+    --side-top: calc(var(--hold-room, 16rem) + 1.5rem);
+    margin-top: calc(var(--hold-room, 16rem) + 2rem);
+  }
+
+  .side > *,
+  .side > :last-child {
+    margin: 0;
   }
 }
 
-/* An empty live region stays on the page for screen readers but takes no room and adds no gap. */
-.board > [role='status']:empty {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
+@media (min-width: 75rem) {
+  .sections {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .section:nth-child(4) {
+    grid-column: 2 / span 2;
+  }
+
+  .section:nth-child(5) {
+    grid-column: auto / span 2;
+  }
+}
+
+/* High contrast mode drops the background colours: a line then shows where each seat is. */
+@media (forced-colors: active) {
+  .seat-face {
+    border: 1px solid;
+  }
+}
+
+/* ---- Motion: short, and only to show what changed ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .seat-face,
+  button {
+    transition:
+      background-color 0.15s var(--ease),
+      transform 0.15s var(--ease);
+  }
+
+  .seat:active .seat-face,
+  button.primary:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  .seat-selected .seat-face {
+    animation: pick 0.25s var(--ease);
+  }
+
+  .hold-bar span {
+    transition: transform 1s linear;
+  }
+
+  .hold-panel,
+  .selection-sticky {
+    animation: arrive 0.35s var(--ease);
+  }
+
+  @keyframes pick {
+    from {
+      transform: scale(0.7);
+    }
+  }
+
+  @keyframes arrive {
+    from {
+      clip-path: inset(40% 0 0 round 16px);
+    }
+  }
 }

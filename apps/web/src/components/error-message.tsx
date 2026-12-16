@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useI18n } from '../i18n/context';
 import { errorMessageKey } from '../i18n/index';
 import { Fill } from './fill';
+import { AlertIcon } from './icons';
 import { SeatList } from './seat-list';
 
 export interface ShownError {
@@ -26,7 +27,7 @@ export function ErrorMessage({ error, waitSeconds }: { error: ShownError; waitSe
   return (
     <div className="notice notice-error" data-testid="error">
       <div role="alert">
-        <span aria-hidden="true">⚠ </span>
+        <AlertIcon />
         {t[errorMessageKey(error.code)]}
         {error.unavailable && error.unavailable.length > 0 && (
           <>

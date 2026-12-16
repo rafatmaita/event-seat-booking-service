@@ -7,7 +7,7 @@ export function LanguageSwitch() {
   const { t, locale, setLocale } = useI18n();
   const target = locale === 'en' ? 'ar' : 'en';
   return (
-    <button type="button" className="lang-switch" lang={target} onClick={() => setLocale(target)}>
+    <button type="button" className="quiet lang-switch" lang={target} onClick={() => setLocale(target)}>
       {t.switchTo}
     </button>
   );

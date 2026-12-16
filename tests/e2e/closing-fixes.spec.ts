@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import type { Page } from '@playwright/test';
-import { expect, seatButton, signIn, test } from './fixtures.js';
+import { expect, openWaitlist, seatButton, signIn, test } from './fixtures.js';
 
 const holdButton = (page: Page) => page.getByRole('button', { name: /^(Hold seats|Holding…)$/ });
 const joinButton = (page: Page) => page.getByRole('button', { name: /^(Join waitlist|Joining…)$/ });
@@ -64,6 +64,7 @@ test('the message of a lost Join stays when a booking proves that an earlier con
     route.request().method() === 'POST' ? route.abort('connectionreset') : route.fallback(),
   );
   await signIn(page, userName);
+  await openWaitlist(page);
   await joinButton(page).click();
   await expect(page.getByTestId('error')).toContainText('No answer from the server', { timeout: 15_000 });
   committed = true; // the booking, whose confirm nobody saw, appears now

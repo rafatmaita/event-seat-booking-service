@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { me } from '../support/api.js';
 import { ar } from '../../apps/web/src/i18n/ar.js';
 import { en, enPlurals } from '../../apps/web/src/i18n/en.js';
-import { expect, seatButton, signIn, test } from './fixtures.js';
+import { expect, openSection, openWaitlist, seatButton, signIn, test } from './fixtures.js';
 
 const toArabic = (page: Page) => page.getByRole('button', { name: 'العربية' }).click();
 
@@ -57,6 +57,7 @@ test('no English label is left', async ({ page, userName }) => {
   await seatButton(page, 'A-1-1', 'متاح').click();
   await page.getByRole('button', { name: ar.holdButton }).click();
   await expect(page.getByTestId('your-hold')).toBeVisible();
+  await openWaitlist(page);
   await page.getByLabel(ar.waitlistSection, { exact: true }).selectOption('C');
   await page.getByRole('button', { name: ar.waitlistJoin }).click();
   await expect(page.getByTestId('position')).toBeVisible();
@@ -162,6 +163,7 @@ test('a waitlist entry of 3 seats reads section first, then the count', async ({
   await page.setViewportSize({ width: 375, height: 800 });
   await signIn(page, userName);
   await toArabic(page);
+  await openWaitlist(page);
   await page.getByLabel(ar.waitlistSection, { exact: true }).selectOption('B');
   await page.getByLabel(ar.waitlistSeatsWanted).selectOption('3');
   await page.getByRole('button', { name: ar.waitlistJoin }).click();
@@ -173,15 +175,15 @@ test('a waitlist entry of 3 seats reads section first, then the count', async ({
   expect(letter, 'the letter is drawn to the right of the count').toBeGreaterThan(digit);
 });
 
-test('every section heading is in view when the map opens on a phone', async ({ page, userName }) => {
+test('on a phone every section can be opened, and its heading is in view', async ({ page, userName }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await signIn(page, userName);
   await toArabic(page);
   const map = page.getByTestId('seat-map');
   await expect(map).toBeVisible();
   const mapBox = (await map.boundingBox())!;
-  expect(await map.evaluate((element) => element.scrollLeft)).toBe(0);
   for (const section of ['A', 'B', 'C', 'D', 'E']) {
+    await openSection(page, section);
     const heading = page.locator(`#section-${section}`);
     const left = await drawnX(heading, 'القسم', 'left');
     const right = await drawnX(heading, section, 'right');

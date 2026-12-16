@@ -4,6 +4,7 @@ import type { BookingDto } from '@booking/contracts';
 import { useI18n } from '../i18n/context';
 import { SeatList } from './seat-list';
 
+/** Every confirmed booking is a ticket: the seats, and a stub that says when it was booked. */
 export function BookingsList({ bookings }: { bookings: readonly BookingDto[] }) {
   const { t, locale } = useI18n();
   const time = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en-GB', {
@@ -16,11 +17,13 @@ export function BookingsList({ bookings }: { bookings: readonly BookingDto[] }) 
       {bookings.length === 0 ? (
         <p className="muted">{t.bookingsEmpty}</p>
       ) : (
-        <ul>
+        <ul className="tickets">
           {bookings.map((booking) => (
-            <li key={booking.bookingId}>
-              <SeatList ids={booking.seatIds} />
-              <span className="muted"> · {time.format(new Date(booking.confirmedAt))}</span>
+            <li key={booking.bookingId} className="ticket">
+              <span className="ticket-seats">
+                <SeatList ids={booking.seatIds} tags />
+              </span>
+              <span className="ticket-stub">{time.format(new Date(booking.confirmedAt))}</span>
             </li>
           ))}
         </ul>

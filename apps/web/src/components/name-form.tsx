@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useI18n } from '../i18n/context';
+import { AlertIcon } from './icons';
 
 const MAX_NAME_CHARACTERS = 50; // characters, not UTF-16 units: 50 emoji are valid (SPEC section 6)
 
@@ -41,7 +42,7 @@ export function NameForm({ initialName, onCancel, onSubmit }: Props) {
   return (
     <form className="name-form" onSubmit={submit} noValidate>
       <h1 className="name-heading">{t.nameHeading}</h1>
-      <p className="muted">{t.nameIntro}</p>
+      <p>{t.nameIntro}</p>
       <label htmlFor={inputId}>{t.nameLabel}</label>
       <input
         ref={field}
@@ -59,6 +60,7 @@ export function NameForm({ initialName, onCancel, onSubmit }: Props) {
       />
       {invalid && (
         <p id={errorId} className="field-error">
+          <AlertIcon />
           {t.nameInvalid}
         </p>
       )}

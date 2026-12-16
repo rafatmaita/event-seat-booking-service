@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import type { Locator, Page } from '@playwright/test';
 import { hold, joinWaitlist, me, mustHold, newUser } from '../support/api.js';
-import { expect, seatButton, signIn, test } from './fixtures.js';
+import { expect, openSection, openWaitlist, seatButton, signIn, test } from './fixtures.js';
 
 const holdButton = (page: Page) => page.getByRole('button', { name: /^(Hold seats|Holding…)$/ });
 const joinButton = (page: Page) => page.getByRole('button', { name: /^(Join waitlist|Joining…)$/ });
@@ -96,6 +96,7 @@ test('after a 429 the Hold button stays disabled even when another action clears
   await expect(holdButton(page)).toBeDisabled();
 
   // Another action starts, which clears the message of the last one.
+  await openWaitlist(page);
   await page.getByLabel('Section', { exact: true }).selectOption('E');
   await joinButton(page).click();
   await expect(page.getByTestId('waitlist')).toContainText('Section E');
@@ -138,6 +139,7 @@ test.describe('only the pressed button shows its busy text', () => {
     });
     await signIn(page, userName);
     await seatButton(page, 'A-5-1', 'free').click();
+    await openWaitlist(page);
     await page.getByLabel('Section', { exact: true }).selectOption('E');
     await joinButton(page).click();
 
@@ -154,6 +156,7 @@ test.describe('only the pressed button shows its busy text', () => {
       return route.fallback();
     });
     await signIn(page, userName);
+    await openWaitlist(page);
     await seatButton(page, 'A-5-2', 'free').click();
     await holdButton(page).click();
 
@@ -204,6 +207,7 @@ test.describe('the page on a phone', () => {
 
     // Seats low in the map, reached with the keyboard, must end above the panel.
     for (const seat of ['B-9-1', 'D-9-10', 'E-9-5']) {
+      await openSection(page, seat[0]!);
       await page.locator(`[data-seat="${seat}"]`).focus();
       const covered = await page.evaluate((id) => {
         const element = document.querySelector(`[data-seat="${id}"]`)!;
@@ -302,6 +306,60 @@ test.describe('the page on a phone', () => {
     expect(reached, 'Hold never took the focus').toBe(true);
   });
 
+  test('every message comes into sight where the person is, also a second one much later', async ({
+    page,
+    userName,
+  }) => {
+    await signIn(page, userName);
+    const notice = page.getByTestId('notice');
+    const cancelOne = async () => {
+      await seatButton(page, 'A-6-1', 'free').click();
+      await holdButton(page).click();
+      await page.getByRole('button', { name: 'Cancel hold' }).click();
+      await expect(page.getByTestId('your-hold')).toHaveCount(0);
+      await page.evaluate(() => window.scrollTo(0, 450));
+      await expect(notice).toContainText('Hold cancelled');
+    };
+    await cancelOne();
+    await expect(notice).toBeInViewport();
+    await expect(notice).not.toBeInViewport({ timeout: 9000 }); // it goes back to its own place by itself
+    await cancelOne();
+    await expect(notice).toBeInViewport();
+  });
+
+  test('an offer that runs out is said in sight, although an older message was still on the page', async ({
+    page,
+    userName,
+  }) => {
+    test.setTimeout(45_000);
+    let offer: object | null = null;
+    await page.route('**/api/me', async (route) => {
+      if (!offer) return route.fallback();
+      return route.fulfill({ json: { activeHold: offer, bookings: [], waitlist: [] } });
+    });
+    await signIn(page, userName);
+    const notice = page.getByTestId('notice');
+    await seatButton(page, 'A-6-2', 'free').click();
+    await holdButton(page).click();
+    await page.getByRole('button', { name: 'Cancel hold' }).click();
+    await expect(notice).toContainText('Hold cancelled');
+    await page.evaluate(() => window.scrollTo(0, 450));
+    await page.waitForTimeout(7500); // the first message has gone back to its place
+
+    offer = {
+      holdId: '00000000-0000-4000-8000-0000000000e1',
+      seatIds: ['B-1-1'],
+      expiresAt: new Date(Date.now() + 2500).toISOString(),
+      fromWaitlist: true,
+    };
+    await expect(page.getByTestId('your-hold')).toBeVisible();
+    await page.waitForTimeout(2500);
+    offer = null;
+    await expect(notice).toContainText('expired');
+    await page.evaluate(() => window.scrollTo(0, 450));
+    await expect(notice).toBeInViewport({ timeout: 2000 });
+  });
+
   test('the last content is not covered at the end of the page', async ({ page, userName }) => {
     await signIn(page, userName);
     await seatButton(page, 'A-1-1', 'free').click();
@@ -329,7 +387,7 @@ test('the page reads in the order event, hold, map, selection, waitlist, booking
   await expect(page.getByTestId('your-hold')).toBeVisible();
   await expect(page.getByTestId('seat-map')).toBeVisible();
   const inOrder = await page.evaluate(() => {
-    const nodes = ['.ticket', '[data-testid="your-hold"]', '[data-testid="seat-map"]'].concat(
+    const nodes = ['.poster', '[data-testid="your-hold"]', '[data-testid="seat-map"]'].concat(
       ['selection', 'waitlist', 'bookings'].map((id) => `[data-testid="${id}"]`),
     );
     const found = nodes.map((selector) => document.querySelector(selector)!);
@@ -515,6 +573,7 @@ test.describe('a request that never answers', () => {
     );
     await signIn(page, userName);
     const confirm = page.getByRole('button', { name: 'Confirm booking' });
+    await openWaitlist(page);
     await joinButton(page).click();
     await expect(confirm).toBeDisabled();
     await expect(page.getByTestId('error')).toContainText('No answer from the server', { timeout: 30_000 });

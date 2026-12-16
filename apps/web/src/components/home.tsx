@@ -5,7 +5,9 @@ import { useI18n } from '../i18n/context';
 import { loadUserName, saveUserName } from '../lib/user-name';
 import { Board } from './board';
 import { Fill } from './fill';
+import { LanguageSwitch } from './language-switch';
 import { NameForm } from './name-form';
+import { PosterArt } from './poster-art';
 
 export function Home() {
   const { t } = useI18n();
@@ -24,12 +26,33 @@ export function Home() {
     wasChanging.current = changing;
   }, [changing]);
 
-  if (name === undefined) return <main className="shell" aria-busy="true" />;
-
+  const asking = name === null || changing;
   return (
-    <>
-      {(name === null || changing) && (
-        <main className="shell shell-narrow">
+    <div className={asking ? 'page page-welcome' : 'page'}>
+      <div className="bar">
+        {typeof name === 'string' && (
+          <div className="who" hidden={changing}>
+            <span className="who-name">
+              <Fill text={t.bookingAs} slot="name">
+                <bdi>{name}</bdi>
+              </Fill>
+            </span>
+            <button
+              ref={changeButton}
+              type="button"
+              className="quiet"
+              onClick={() => setChanging(true)}
+              title={t.nameChangeHint}
+            >
+              {t.nameChange}
+            </button>
+          </div>
+        )}
+        <LanguageSwitch />
+      </div>
+      {name === undefined && <main aria-busy="true" />}
+      {asking && (
+        <main className="welcome">
           <NameForm
             initialName={name ?? ''}
             onCancel={name === null ? undefined : () => setChanging(false)}
@@ -39,24 +62,15 @@ export function Home() {
               setChanging(false);
             }}
           />
+          <PosterArt />
         </main>
       )}
-      {name !== null && (
+      {typeof name === 'string' && (
         // Kept while the name form is open, so Cancel finds the selection as it was. A new name starts a new board.
-        <main className="shell" hidden={changing}>
-          <div className="who">
-            <span>
-              <Fill text={t.bookingAs} slot="name">
-                <bdi>{name}</bdi>
-              </Fill>
-            </span>
-            <button ref={changeButton} type="button" onClick={() => setChanging(true)} title={t.nameChangeHint}>
-              {t.nameChange}
-            </button>
-          </div>
+        <main hidden={changing}>
           <Board key={name} name={name} />
         </main>
       )}
-    </>
+    </div>
   );
 }

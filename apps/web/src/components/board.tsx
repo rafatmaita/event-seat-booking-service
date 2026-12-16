@@ -1,7 +1,7 @@
 'use client';
 
 import type { ActiveHoldDto, EventResponse, MeResponse, SeatDto, Section } from '@booking/contracts';
-import { MAX_SEATS_PER_HOLD } from '@booking/contracts';
+import { MAX_SEATS_PER_HOLD, SECTIONS } from '@booking/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n/context';
 import { createApi, type ApiResult } from '../lib/api';
@@ -15,12 +15,13 @@ import { ConnectionStatus } from './connection-status';
 import { useSecondsLeft } from './countdown';
 import { ErrorMessage, type ShownError } from './error-message';
 import { HoldPanel } from './hold-panel';
+import { CheckIcon } from './icons';
 import { EventHeader } from './event-header';
 import { OfferNotice } from './offer-notice';
 import { Fill } from './fill';
 import { SeatList } from './seat-list';
 import { SelectionPanel } from './selection-panel';
-import { Legend, SeatMap } from './seat-map';
+import { SeatMap } from './seat-map';
 import { WaitlistPanel } from './waitlist-panel';
 
 /** Failures in a row before the page says it is offline: one lost request is not an outage. */
@@ -222,6 +223,16 @@ export function Board({ name }: { name: string }) {
     ]);
   });
 
+  // On a phone a message stays in sight for a few seconds (CSS `let-go`). One that takes the place of another starts
+  // that time again: the region is the same element, so its animation would otherwise already be over.
+  const noticeRegion = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    for (const animation of noticeRegion.current?.getAnimations() ?? []) {
+      animation.cancel();
+      animation.play();
+    }
+  }, [notice]);
+
   // The latest selection, so `toggle` stays the same function and the 500 seats do not all re-render.
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
@@ -247,6 +258,11 @@ export function Board({ name }: { name: string }) {
   const clearByUser = () => {
     clear();
     setHoldAnswer(null);
+    setFocusRequest({ target: 'map' });
+  };
+
+  const removeByUser = (seatId: string) => {
+    toggle(seatId);
     setFocusRequest({ target: 'map' });
   };
 
@@ -384,6 +400,10 @@ export function Board({ name }: { name: string }) {
   const busy = busyAction !== null;
   const freeSeats = seats ? seats.filter((seat) => seat.status === 'free').length : null;
 
+  const fullSections = seats
+    ? SECTIONS.filter((section) => !seats.some((seat) => seat.section === section && seat.status === 'free'))
+    : [];
+
   // The order of the page is the order of reading and of the Tab key (SPEC section 8): the map is what people come for.
   return (
     <div className="board" ref={boardRef}>
@@ -391,11 +411,13 @@ export function Board({ name }: { name: string }) {
       <ConnectionStatus offline={offline} />
       <div
         role="status"
+        ref={noticeRegion}
         className={notice ? 'notice' : undefined}
         data-testid="notice"
         data-focus-target="notice"
         tabIndex={-1}
       >
+        {notice && notice !== 'noticeExpired' && <CheckIcon />}
         {notice && (
           <Fill text={t[notice]} slot="seats">
             <SeatList ids={noticeSeats} />
@@ -417,11 +439,10 @@ export function Board({ name }: { name: string }) {
         />
       )}
       <div className="map-area">
-        <Legend />
         {seats ? (
           <SeatMap seats={seats} selected={selected} onToggle={toggle} />
         ) : (
-          <p className="muted">{t.seatsLoading}</p>
+          <p className="muted map-loading">{t.seatsLoading}</p>
         )}
       </div>
       <div className="side">
@@ -434,10 +455,12 @@ export function Board({ name }: { name: string }) {
           answer={holdAnswer}
           waitSeconds={waitSeconds}
           onClear={clearByUser}
+          onRemove={removeByUser}
           onHold={() => void holdSelected()}
         />
         <WaitlistPanel
           entries={me?.waitlist ?? []}
+          fullSections={fullSections}
           busy={busy}
           joining={busyAction === 'join'}
           onJoin={joinWaitlist}

@@ -52,4 +52,18 @@ export function seatButton(page: Page, seatId: string, status: string): Locator 
   return page.getByRole('button', { name: `${seatId}, ${status}`, exact: true });
 }
 
+/** Opens the waitlist panel, unless the page has opened it already (it does when a section is full). */
+export async function openWaitlist(page: Page): Promise<void> {
+  await expect(page.locator('[data-seat]')).toHaveCount(500); // before this the page cannot know which sections are full
+  const heading = page.locator('#waitlist-heading button');
+  if ((await heading.getAttribute('aria-expanded')) === 'false') await heading.click();
+  await expect(heading).toHaveAttribute('aria-expanded', 'true');
+}
+
+/** On a phone the map shows one section at a time: chooses it on the plan above the seats. */
+export async function openSection(page: Page, section: string): Promise<void> {
+  await page.locator(`button[data-section="${section}"]`).click();
+  await expect(page.locator(`[data-seat="${section}-1-1"]`)).toBeVisible();
+}
+
 export const anySeatButton = (page: Page): Locator => page.getByRole('button', { name: /^[A-E]-\d+-\d+, / });

@@ -1,10 +1,12 @@
 'use client';
 
 import { MAX_SEATS_PER_HOLD } from '@booking/contracts';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { useI18n } from '../i18n/context';
+import { usePublishedHeight } from '../lib/published-height';
 import { ErrorEcho } from './error-message';
 import type { ShownError } from './error-message';
+import { CrossIcon } from './icons';
 import { SeatList } from './seat-list';
 
 interface Props {
@@ -18,6 +20,7 @@ interface Props {
   answer: ShownError | null;
   waitSeconds: number;
   onClear: () => void;
+  onRemove: (seatId: string) => void;
   onHold: () => void;
 }
 
@@ -31,6 +34,7 @@ export function SelectionPanel({
   answer,
   waitSeconds,
   onClear,
+  onRemove,
   onHold,
 }: Props) {
   const { t, tf } = useI18n();
@@ -38,24 +42,13 @@ export function SelectionPanel({
   // (a taken seat is no longer a choice), or the reason would leave the screen with the seats. A wait that is over
   // has nothing left to say.
   const shown = answer !== null && (answer.code !== 'RATE_LIMITED' || waitSeconds > 0) ? answer : null;
-  const sticky = selected.size > 0 || shown !== null;
+  // While seats are held, the held seats have that place: there is one next step at a time.
+  const sticky = !hasHold && (selected.size > 0 || shown !== null);
+  const idle = hasHold && selected.size === 0;
   const panel = useRef<HTMLElement>(null);
 
   // The room the page keeps above the panel (CSS `scroll-padding`) is the panel's own height, whatever it holds.
-  useEffect(() => {
-    const element = panel.current;
-    if (!sticky || !element) return;
-    const root = document.documentElement;
-    const publish = () =>
-      root.style.setProperty('--sticky-room', `${Math.ceil(element.getBoundingClientRect().height)}px`);
-    publish();
-    const observer = new ResizeObserver(publish);
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty('--sticky-room');
-    };
-  }, [sticky]);
+  usePublishedHeight(panel, '--sticky-room', sticky);
 
   return (
     <section
@@ -65,26 +58,42 @@ export function SelectionPanel({
       aria-live="polite"
     >
       <h2>{t.selectionHeading}</h2>
-      {selected.size === 0 ? (
-        <p className="muted">{tf('selectionEmpty', { max: MAX_SEATS_PER_HOLD })}</p>
-      ) : (
-        <p>
-          <strong>{tf('selectionCount', { count: selected.size, max: MAX_SEATS_PER_HOLD })}</strong>
-          {': '}
-          <SeatList ids={[...selected]} />{' '}
-          <button type="button" className="link" onClick={onClear}>
-            {t.selectionClear}
-          </button>
-        </p>
+      {selected.size > 0 && (
+        <>
+          <div className="selection-count">
+            <strong>{tf('selectionCount', { count: selected.size, max: MAX_SEATS_PER_HOLD })}</strong>
+            <button type="button" className="link" onClick={onClear}>
+              {t.selectionClear}
+            </button>
+          </div>
+          <p className="tags">
+            <SeatList
+              ids={[...selected]}
+              tags
+              wrap={(id, seat) => (
+                <button
+                  type="button"
+                  className="tag-button"
+                  aria-label={`${t.selectionRemove} ${id}`}
+                  onClick={() => onRemove(id)}
+                >
+                  {seat}
+                  <CrossIcon />
+                </button>
+              )}
+            />
+          </p>
+        </>
       )}
+      {selected.size === 0 && !idle && <p className="muted">{tf('selectionEmpty', { max: MAX_SEATS_PER_HOLD })}</p>}
       {limitReached && <p className="field-error">{tf('selectionLimit', { max: MAX_SEATS_PER_HOLD })}</p>}
       <ErrorEcho error={shown} waitSeconds={waitSeconds} />
-      <p>
-        <button type="button" className="primary" disabled={selected.size === 0 || blocked} onClick={onHold}>
+      {!idle && (
+        <button type="button" className="primary wide" disabled={selected.size === 0 || blocked} onClick={onHold}>
           {holding ? t.holdBusy : t.holdButton}
         </button>
-      </p>
-      {hasHold && <p className="muted">{t.holdAlready}</p>}
+      )}
+      <p className="muted selection-note">{hasHold ? t.holdAlready : t.selectionNote}</p>
     </section>
   );
 }
