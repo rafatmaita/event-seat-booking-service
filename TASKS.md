@@ -954,6 +954,30 @@ Total run time: <measured seconds>
 
 ---
 
+### K04: Small closing fixes
+
+**Priority** P1 · **Depends on** K01 · **Covers** the points left open by the reviews of H05, K02 and K01 · **Status:** tested
+
+**Files**
+- Modify: `scripts/verify-clean-clone.sh`, `tests/load/`, `tests/core/confirm-vs-expiry.test.ts`, `apps/api/src/http/`, `apps/api/src/main.ts`, `pnpm-workspace.yaml`, `apps/web/src/`, `docs/INFRASTRUCTURE.md`, `.env.example`, `evidence/`
+- Create: `tests/e2e/closing-fixes.spec.ts`
+
+**Consumes** the finished stack. **Produces** nothing other tasks need. No new features.
+
+- [x] The clean-clone script: stops with a message when `lsof` is missing; marks its project as started before the build; reports a failed `down -v` and any container or volume of its own project left behind; scrubs the failure output; prints `docker compose ps` and the last logs when `up` fails; unsets every variable that `compose.yaml` reads.
+- [x] The load script counts a hold answered 201 without `holdId`, a confirm answered 200 without `bookingId` and a seat map that is not a list as problems (`tests/unit/load-report.test.ts`).
+- [x] `confirm-vs-expiry.test.ts` restarts the workers in a `finally`, and has no unused parameter.
+- [x] The late log line says "request failed after it was answered or the client left".
+- [x] `client-error.ts` writes no 400 on a socket whose answer has started, and reports one line with the request id and the parser's error code, never headers.
+- [x] `pnpm audit`: an override for `@prisma/config>effect` (3.22.1). Kept: generate, migration, build and all tests pass; no known vulnerabilities.
+- [x] The focus fallback does not scroll after a mouse or a touch; a lost confirm clears only its own network message; the buttons of a hold that replaced another one wait for the settle time also in the gap after the click; a Leave that turns out to be an offer follows the one focus rule; two comments corrected or merged (`tests/e2e/closing-fixes.spec.ts`).
+- [x] `docs/INFRASTRUCTURE.md` and `.env.example` name `APP_IMAGE` and `WEB_IMAGE` (`tests/unit/compose-startup.test.ts`); `evidence/review.md` records the audit result and who answered the control-character request.
+- [x] Full checks on the final code: typecheck, lint, format check, `npm test`, `npm run test:e2e`, `npm run test:resilience`.
+- [x] Commit, stop the development stack, run `bash scripts/verify-clean-clone.sh`, save its output as `evidence/clean-clone.txt`, start the stack again and commit the evidence.
+- [x] Commit: `fix: close the minor points of the last reviews`
+
+---
+
 # Phase L: documents and submission
 
 ### L01: README, DESIGN, requirements matrix and AI log

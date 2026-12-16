@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   failures,
   formatReport,
+  hasString,
+  isSeatList,
   percentile,
   type DatabaseCheck,
   type LoadRun,
@@ -118,6 +120,16 @@ describe('failures (what makes the load run exit 1)', () => {
   it('accepts a sold-out event where every seat map answered 200 and nothing else was sent', () => {
     expect(failures({ ...run, samples: [sample('seats', 200, null, 1)] }, clean)).toEqual([]);
   });
+  it('fails on a 201 hold, a 200 confirm or a 200 seat map that lacks the body it must have', () => {
+    for (const operation of ['hold', 'confirm', 'seats'] as const) {
+      const status = operation === 'hold' ? 201 : 200;
+      const problems = failures(
+        { ...run, samples: [{ ...sample(operation, status, null, 1), malformed: true }] },
+        clean,
+      );
+      expect(problems).toEqual([`answers without the body they must have: ${operation} ${status}=1`]);
+    }
+  });
   it('fails on a double booking, a violation and a confirmed answer without booking', () => {
     const bad: DatabaseCheck = {
       seatsBooked: 1,
@@ -164,5 +176,19 @@ describe('failures (what makes the load run exit 1)', () => {
       expect(failures(run, clean, asNew)).toEqual([]);
       expect(failures(allRefused(409, 'SEAT_UNAVAILABLE'), nothingBooked)).toEqual([]);
     });
+  });
+});
+
+describe('the checks of an answer body', () => {
+  it('accepts a list of seats and refuses anything else', () => {
+    expect(isSeatList([{ seatId: 'A-1-1', status: 'free' }])).toBe(true);
+    expect(isSeatList([])).toBe(true);
+    for (const body of [undefined, null, {}, 'x', [{ seatId: 'A-1-1' }], [{ seatId: 'A-1-1', status: 'free' }, 3]]) {
+      expect(isSeatList(body)).toBe(false);
+    }
+  });
+  it('wants a string field', () => {
+    expect(hasString({ holdId: 'h' }, 'holdId')).toBe(true);
+    for (const body of [undefined, null, {}, { holdId: 3 }, []]) expect(hasString(body, 'holdId')).toBe(false);
   });
 });

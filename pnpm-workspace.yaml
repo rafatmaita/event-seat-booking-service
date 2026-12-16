@@ -9,3 +9,6 @@ allowBuilds:
   '@prisma/engines': true
   prisma: true
   '@scarf/scarf': false
+overrides:
+  # effect 3.20.0 has a ReDoS (GHSA-7589-6fvf-x4pw), fixed in 3.22.1; reached only through the Prisma CLI's config package.
+  '@prisma/config>effect': 3.22.1

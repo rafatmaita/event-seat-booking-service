@@ -983,3 +983,16 @@ p95 response time: 11 ms
 Total run time: 60.0 s
 exit code: 0
 
+
+## Later runs, from the coordinator's record (added in K04)
+# Not produced by this file's own runs: these figures were given by the coordinator of the work and are copied as given. Their
+# full output was not saved here, so they cannot be checked from this repository. Nothing above was changed.
+#
+# Commit 67b1a4d, after a rebuild from an empty database, three runs per window, each with 500 seats and 0 double bookings:
+#   10 s window: p95 8, 7 and 8 ms.
+#   60 s window: p95 10, 10 and 10 ms.
+# Commit ef3edf0, earlier the same day (same machine):
+#   10 s window: p95 2503, 103 and 1557 ms.
+#   60 s window: p95 372, 287 and 87 ms.
+# Between the two sets of runs, unrelated containers on the same machine, one of them a disk load generator, were no longer
+# running. This fits the suspected cause (slow storage under other load, see the header) and does not prove it.

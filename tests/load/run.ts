@@ -4,7 +4,15 @@ import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { env } from '../support/env.ts';
-import { failures, formatReport, percentile, type LoadRun, type RequestSample } from './report.ts';
+import {
+  failures,
+  formatReport,
+  hasString,
+  isSeatList,
+  percentile,
+  type LoadRun,
+  type RequestSample,
+} from './report.ts';
 import { verify } from './verify.ts';
 
 const SEEDED_EVENT = 'summer-concert-2027';
@@ -96,7 +104,20 @@ const confirmedBookingIds: string[] = [];
 let usersWithoutFreeSeat = 0;
 const startedAt: number[] = [];
 
-async function call(operation: RequestSample['operation'], method: string, path: string, user: string, body?: unknown) {
+/** `answer` says which status is the success of the call and what its body must look like. */
+interface Answer {
+  status: number;
+  valid: (body: unknown) => boolean;
+}
+
+async function call(
+  operation: RequestSample['operation'],
+  method: string,
+  path: string,
+  user: string,
+  body: unknown,
+  answer: Answer,
+) {
   const begin = performance.now();
   try {
     const response = await fetch(env.gatewayUrl + path, {
@@ -118,6 +139,7 @@ async function call(operation: RequestSample['operation'], method: string, path:
       status: response.status,
       code: response.status >= 400 ? errorCodeOf(parsed) : null,
       ms: performance.now() - begin,
+      ...(response.status === answer.status && !answer.valid(parsed) ? { malformed: true } : {}),
     });
     return { status: response.status, body: parsed };
   } catch {
@@ -131,7 +153,10 @@ async function simulateUser(index: number, eventId: string, runId: string, delay
   await new Promise((resolve) => setTimeout(resolve, delayMs));
   startedAt.push(performance.now());
   const user = `load-${runId}-${index}`;
-  const map = await call('seats', 'GET', `/events/${eventId}/seats`, user);
+  const map = await call('seats', 'GET', `/events/${eventId}/seats`, user, undefined, {
+    status: 200,
+    valid: isSeatList,
+  });
   if (map.status !== 200) return;
   const free = seatsOf(map.body)
     .filter((s) => s.status === 'free')
@@ -146,10 +171,20 @@ async function simulateUser(index: number, eventId: string, runId: string, delay
     const [picked] = free.splice(Math.floor(next() * free.length), 1);
     seatIds.push(picked as string);
   }
-  const held = await call('hold', 'POST', `/events/${eventId}/holds`, user, { seatIds });
+  const held = await call(
+    'hold',
+    'POST',
+    `/events/${eventId}/holds`,
+    user,
+    { seatIds },
+    { status: 201, valid: (b) => hasString(b, 'holdId') },
+  );
   const holdId = held.status === 201 ? stringField(held.body, 'holdId') : null;
   if (holdId === null) return;
-  const confirmed = await call('confirm', 'POST', `/holds/${holdId}/confirm`, user);
+  const confirmed = await call('confirm', 'POST', `/holds/${holdId}/confirm`, user, undefined, {
+    status: 200,
+    valid: (b) => hasString(b, 'bookingId'),
+  });
   const bookingId = confirmed.status === 200 ? stringField(confirmed.body, 'bookingId') : null;
   if (bookingId !== null) confirmedBookingIds.push(bookingId);
 }

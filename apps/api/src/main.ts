@@ -1,7 +1,9 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { loggerOptions } from '@booking/config';
 import { Logger } from 'nestjs-pino';
+import { pino } from 'pino';
 import { AppModule } from './app.module.js';
 import { config } from './config.js';
 import { BODY_LIMIT, requireJsonBody } from './http/body.js';
@@ -28,4 +30,10 @@ await app.listen(config.port, '0.0.0.0');
 const server = app.getHttpServer();
 server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;
-server.on('clientError', (_error, socket) => answerClientError(socket, config.instanceId));
+// One line per refused request: the id, the parser's error code and whether a 400 was sent. Never header contents.
+const refusals = pino(loggerOptions(config.logLevel, config.instanceId));
+server.on('clientError', (error: NodeJS.ErrnoException, socket) =>
+  answerClientError(socket, config.instanceId, ({ requestId, answered }) =>
+    refusals.warn({ req: { id: requestId }, code: error.code, answered }, 'request refused by the HTTP parser'),
+  ),
+);

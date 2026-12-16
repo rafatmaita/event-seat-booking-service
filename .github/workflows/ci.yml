@@ -1,5 +1,5 @@
-# NOT YET RUN. This workflow was written and checked only by reading it and by running the same commands locally
-# (see evidence/review.md). It has never run on GitHub: the first run may show a problem that the local runs did not.
+# Ran on GitHub for pull requests 24 (commit c1d0dda, run 49739990087) and 25 (commit 67b1a4d, run 49739999908): both jobs
+# passed on both runs. The fixes made after those commits (task K04) have not run on GitHub yet.
 #
 # Job 1 needs no services. Job 2 starts the Compose stack and runs the tests that talk to it. The browser tests
 # (npm run test:e2e), the resilience tests and the load run are left out: they need a browser download and many minutes.

@@ -63,7 +63,10 @@ describe('request deadline', () => {
       const failure = new Error('boom');
       await answerThenWait(failure);
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatchObject({ level: 'error', message: 'request failed after the client left' });
+      expect(lines[0]).toMatchObject({
+        level: 'error',
+        message: 'request failed after it was answered or the client left',
+      });
       expect(lines[0]?.fields).toMatchObject({ err: failure, res: { statusCode: 500 } });
     });
 

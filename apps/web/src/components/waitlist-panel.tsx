@@ -4,7 +4,7 @@ import type { Section, WaitlistEntryDto } from '@booking/contracts';
 import { MAX_SEATS_PER_HOLD, SECTIONS } from '@booking/contracts';
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { useI18n } from '../i18n/context';
-import { focusIsLost, isInView } from '../lib/focus';
+import { focusIfLost } from '../lib/focus';
 
 interface Props {
   entries: readonly WaitlistEntryDto[];
@@ -17,7 +17,10 @@ interface Props {
   onLeave: (entryId: string) => Promise<boolean>;
 }
 
-/** How long a failed Leave may still turn out to have worked. */
+/**
+ * How long the place of a pressed Leave button is kept. The next polls remove the entry if Leave worked, also when its
+ * answer was lost; if the entry is still there after this time, nothing happened.
+ */
 const STALE_AFTER_MS = 4000;
 
 const COUNTS = Array.from({ length: MAX_SEATS_PER_HOLD }, (_, index) => index + 1);
@@ -39,19 +42,13 @@ export function WaitlistPanel({ entries, busy, joining, onJoin, onLeave }: Props
     const gone = leaving.current;
     if (busy || !gone) return;
     const entry = entries.find((candidate) => candidate.entryId === gone.entryId);
-    if (entry) {
-      // Leaving did nothing: the entry was offered at the same moment. The place is forgotten, or minutes later it
-      // would pull the focus away when the offer is confirmed.
-      if (entry.status !== 'waiting') leaving.current = null;
-      return;
-    }
+    // Still waiting: Leave did nothing, and the place is kept for the polls that may still remove the entry.
+    if (entry?.status === 'waiting') return;
+    // Removed, or offered at the same moment (the button is gone either way). The place is forgotten, or minutes later
+    // it would pull the focus away.
     leaving.current = null;
-    // Only if the focus was lost with the button (or sits on one that is still here). Someone who has moved on to a
-    // seat or a field keeps it.
-    if (!focusIsLost() && !list.current?.contains(document.activeElement)) return;
     const buttons = list.current?.querySelectorAll('button') ?? [];
-    const next = buttons[Math.min(gone.index, buttons.length - 1)] ?? sectionSelect.current;
-    next?.focus({ preventScroll: isInView(next) });
+    focusIfLost(buttons[Math.min(gone.index, buttons.length - 1)] ?? sectionSelect.current);
   }, [entries, busy]);
 
   async function leave(entryId: string, event: MouseEvent<HTMLButtonElement>) {

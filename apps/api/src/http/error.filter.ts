@@ -63,6 +63,6 @@ export function logLateFailure(req: Request, error: unknown, status: number): vo
   const failure = error instanceof ApiError ? (error.cause ?? (status >= 500 ? error : undefined)) : error;
   log?.[logLevelOf(status, failure)](
     { err: failure, res: { statusCode: status, headersSent: true } },
-    'request failed after the client left',
+    'request failed after it was answered or the client left',
   );
 }

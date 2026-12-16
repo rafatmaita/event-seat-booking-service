@@ -51,6 +51,7 @@ Every variable has a default, so no `.env` is needed ([SPEC section 9](../SPEC.m
 | `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`, `RABBITMQ_HOST_PORT` | 15432, 16379, 15673 | compose, to move the host ports |
 | `API_REWRITE_TARGET` | `http://gateway:8080` | web, **build argument only** ([SPEC section 8](../SPEC.md#8-web-page)) |
 | `LOG_LEVEL` | `info` | apps |
+| `APP_IMAGE`, `WEB_IMAGE` | `event-seat-booking-app:local`, `event-seat-booking-web:local` | compose, the names of the two built images. Only `scripts/verify-clean-clone.sh` changes them, so that its fresh clone never replaces or removes the images of the development stack |
 
 The three database timeouts follow SPEC and are set on the connection by the application, not by environment. `DB_POOL_MAX` defaults to the SPEC pool sizes. User and password variables for PostgreSQL and RabbitMQ are read only when their volume is first created. Changing them later does nothing until the volume is deleted.
 

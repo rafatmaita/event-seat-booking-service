@@ -20,9 +20,12 @@ beforeAll(async () => {
   eventId = await createTestEvent();
 });
 afterAll(async () => {
-  await dropTestEvent(eventId);
-  await database.$disconnect();
-  await startWorkers();
+  try {
+    await dropTestEvent(eventId);
+    await database.$disconnect();
+  } finally {
+    await startWorkers();
+  }
 });
 
 async function makeHold(): Promise<{ holdId: string; messageId: string; userId: string; seatId: string }> {
@@ -75,14 +78,14 @@ const state = async (holdId: string, seatId: string) =>
     )
   )[0];
 
-/** Runs `first` and `second` into the lock queue in that order, keeps the lock until `holdMs` after the start, then lets go. */
-async function queue<A, B>(first: () => Promise<A>, second: () => Promise<B>, release: () => Promise<void>) {
+/** Sends `first` and `second` into the event lock queue in that order, and returns once both are waiting there. */
+async function queue<A, B>(first: () => Promise<A>, second: () => Promise<B>) {
   const before = await waiting();
   const a = first();
   await waitFor('the first request to wait for the event lock', async () => (await waiting()) >= before + 1);
   const b = second();
   await waitFor('the second request to wait for the event lock', async () => (await waiting()) >= before + 2);
-  return { release, results: async () => [await a, await b] as [A, B] };
+  return { results: async () => [await a, await b] as [A, B] };
 }
 
 describe('confirm and expiry contending for the event lock', () => {
@@ -94,7 +97,6 @@ describe('confirm and expiry contending for the event lock', () => {
       const queued = await queue(
         () => confirm(hold.holdId, hold.userId),
         () => expire(hold.messageId, hold.holdId),
-        unlock,
       );
       await sleep(800); // past the deadline, still behind the lock
       await unlock();
@@ -115,7 +117,6 @@ describe('confirm and expiry contending for the event lock', () => {
       const queued = await queue(
         () => expire(hold.messageId, hold.holdId),
         () => confirm(hold.holdId, hold.userId),
-        unlock,
       );
       await sleep(800);
       await unlock();
@@ -136,7 +137,6 @@ describe('confirm and expiry contending for the event lock', () => {
       const queued = await queue(
         () => confirm(hold.holdId, hold.userId),
         () => expire(hold.messageId, hold.holdId),
-        unlock,
       );
       await unlock();
       const [confirmed, expired] = await queued.results();
