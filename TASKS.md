@@ -756,7 +756,7 @@ export function createUserAction(): { key: string };   // one key per click; reu
 
 ### H03: Waitlist, offers and Arabic
 
-**Priority** P0 · **Depends on** H02 · **Covers** SPEC §8 (waitlist, languages); R7 in the client · **Status:** planned
+**Priority** P0 · **Depends on** H02 · **Covers** SPEC §8 (waitlist, languages); R7 in the client · **Status:** tested
 
 **Files**
 - Create: `apps/web/src/components/{waitlist-panel,offer-notice,language-switch}.tsx`
@@ -765,20 +765,20 @@ export function createUserAction(): { key: string };   // one key per click; reu
 
 **Consumes** `createApi`, `createPoller`, `createServerClock`, `Messages`. **Produces** no new interface.
 
-- [ ] Write `tests/e2e/waitlist.spec.ts`:
+- [x] Write `tests/e2e/waitlist.spec.ts`:
   - `join, see the position, leave`
   - `an offer appears with its own countdown`: the user waits for a held seat; its owner cancels through the API; within 5 s a notice (`role="status"`) shows the seat id and a countdown near 10:00, and Confirm books it.
-- [ ] Write `tests/e2e/arabic.spec.ts`:
+- [x] Write `tests/e2e/arabic.spec.ts`:
   - `the whole page is right to left`: after the switch, `html` has `lang="ar"` and `dir="rtl"`, and keeps them after a reload.
   - `seat ids stay left to right`: the element that contains `B-4-7` has the computed direction `ltr`.
   - `no English label is left`: every visible value of the English dictionary that differs from its Arabic value is absent.
   - `a user named سلمى can hold and confirm`.
   - `the page works with the keyboard only`: select a seat, hold and confirm using Tab, Enter and Space.
-- [ ] Run both. Expected: fail.
-- [ ] Implement. Use CSS logical properties (`margin-inline-start`), not left and right.
-- [ ] `UP`, run `npm run test:e2e`. Expected: all pass. Save English and Arabic screenshots in `evidence/`, with invented names only.
-- [ ] Review the page at phone width, and with the accessibility tree. Fix what blocks use.
-- [ ] Commit: `feat: add waitlist offers and the Arabic layout`
+- [x] Run both. Expected: fail.
+- [x] Implement. Use CSS logical properties (`margin-inline-start`), not left and right.
+- [x] `UP`, run `npm run test:e2e`. Expected: all pass. Save English and Arabic screenshots in `evidence/`, with invented names only.
+- [x] Review the page at phone width, and with the accessibility tree. Fix what blocks use.
+- [x] Commit: `feat: add waitlist offers and the Arabic layout`
 
 ---
 

@@ -2,6 +2,7 @@
 
 import type { BookingDto } from '@booking/contracts';
 import { useI18n } from '../i18n/context';
+import { SeatList } from './seat-list';
 
 export function BookingsList({ bookings }: { bookings: readonly BookingDto[] }) {
   const { t, locale } = useI18n();
@@ -18,7 +19,7 @@ export function BookingsList({ bookings }: { bookings: readonly BookingDto[] }) 
         <ul>
           {bookings.map((booking) => (
             <li key={booking.bookingId}>
-              <bdi dir="ltr">{booking.seatIds.join(', ')}</bdi>
+              <SeatList ids={booking.seatIds} />
               <span className="muted"> · {time.format(new Date(booking.confirmedAt))}</span>
             </li>
           ))}

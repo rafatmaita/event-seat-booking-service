@@ -29,11 +29,19 @@ export const formatClock = (seconds: number): string =>
  * The visible time is hidden from screen readers (`aria-hidden`), which would otherwise announce every second.
  * The panel says the end time once, and `role="timer"` keeps the element out of live announcements.
  */
-export function Countdown({ seconds, label }: { seconds: number; label: string }) {
+export function Countdown({
+  seconds,
+  label,
+  testId = 'countdown',
+}: {
+  seconds: number;
+  label: string;
+  testId?: string;
+}) {
   return (
     <p className="countdown">
       <span className="muted">{label} </span>
-      <span role="timer" aria-live="off" data-testid="countdown" className="countdown-time">
+      <span role="timer" aria-live="off" data-testid={testId} className="countdown-time">
         {formatClock(seconds)}
       </span>
     </p>

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ERROR_CODES, isValidIdempotencyKey } from '../../packages/contracts/src/index.js';
-import { ar } from '../../apps/web/src/i18n/ar.js';
-import { en } from '../../apps/web/src/i18n/en.js';
+import { ar, arPlurals } from '../../apps/web/src/i18n/ar.js';
+import { en, enPlurals } from '../../apps/web/src/i18n/en.js';
+import { pluralText } from '../../apps/web/src/i18n/format.js';
 import { errorMessageKey } from '../../apps/web/src/i18n/error-key.js';
 import { createServerClock } from '../../apps/web/src/lib/server-clock.js';
 import { createUserAction } from '../../apps/web/src/lib/user-action.js';
@@ -171,5 +172,43 @@ describe('error messages', () => {
     for (const code of [...ERROR_CODES, 'NETWORK'] as const) {
       expect(ar[errorMessageKey(code)], code).not.toBe(en[errorMessageKey(code)]);
     }
+  });
+});
+
+describe('phrases with a number', () => {
+  const seats = (locale: 'en' | 'ar', count: number) =>
+    pluralText((locale === 'en' ? enPlurals : arPlurals).seatCount, locale, count);
+
+  it('English has one and other', () => {
+    expect([1, 2].map((n) => seats('en', n))).toEqual(['1 seat', '2 seats']);
+  });
+  it('Arabic uses its own form for 0, 1, 2, 3 to 10, 11 to 99 and 100 or more, in Latin digits', () => {
+    expect([0, 1, 2, 3, 10, 11, 99, 100].map((n) => seats('ar', n))).toEqual([
+      'لا مقاعد',
+      'مقعد واحد',
+      'مقعدان',
+      '3 مقاعد',
+      '10 مقاعد',
+      '11 مقعدًا',
+      '99 مقعدًا',
+      '100 مقعد',
+    ]);
+  });
+  it('Arabic waits and offers have a form for every number', () => {
+    const wait = (n: number) => pluralText(arPlurals.retryIn, 'ar', n);
+    expect([1, 2, 5, 30].map(wait)).toEqual([
+      'حاول مجددًا بعد ثانية واحدة.',
+      'حاول مجددًا بعد ثانيتين.',
+      'حاول مجددًا بعد 5 ثوانٍ.',
+      'حاول مجددًا بعد 30 ثانية.',
+    ]);
+    for (const key of ['seatCount', 'retryIn', 'offerReady'] as const) {
+      for (const form of ['one', 'two', 'few', 'many', 'other'] as const) {
+        expect(arPlurals[key][form], `${key} ${form}`).toBeTruthy();
+      }
+    }
+  });
+  it('a placeholder other than the count is left for the caller', () => {
+    expect(pluralText(enPlurals.offerReady, 'en', 2)).toContain('{seats}');
   });
 });

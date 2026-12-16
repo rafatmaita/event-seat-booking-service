@@ -3,6 +3,7 @@
 import type { ActiveHoldDto } from '@booking/contracts';
 import { useEffect } from 'react';
 import { useI18n } from '../i18n/context';
+import { SeatList } from './seat-list';
 import { Countdown, useSecondsLeft } from './countdown';
 
 interface Props {
@@ -36,7 +37,7 @@ export function HoldPanel({ hold, now, busy, onConfirm, onCancel, onZero }: Prop
       <h2 id="hold-heading">{t.holdHeading}</h2>
       <p>
         {before}
-        <bdi dir="ltr">{hold.seatIds.join(', ')}</bdi>
+        <SeatList ids={hold.seatIds} />
         {after}
       </p>
       <p className="muted">{tf('holdUntil', { time: until })}</p>

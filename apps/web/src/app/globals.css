@@ -278,7 +278,9 @@ button.link {
 .section h3 {
   font-size: 1rem;
   margin-bottom: 0.5rem;
-  text-align: start;
+  /* The map is left to right in every language and scrolls from its left edge, so the heading stays at that
+     edge; the text inside keeps its own direction. */
+  text-align: left;
 }
 
 .seat-row {
@@ -390,4 +392,70 @@ button.link {
 .panel ul {
   margin: 0.2rem 0;
   padding-inline-start: 1.2rem;
+}
+
+.topbar {
+  max-width: 76rem;
+  margin-inline: auto;
+  padding: 0.75rem 1rem 0;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.lang-switch {
+  min-width: 6rem;
+}
+
+.notice-offer {
+  background: var(--amber-tint);
+  border-color: var(--amber);
+}
+
+.notice-offer p {
+  margin: 0.2rem 0;
+}
+
+.waitlist-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0.6rem 0;
+}
+
+.waitlist-form label {
+  font-weight: 600;
+}
+
+select {
+  font: inherit;
+  color: inherit;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--card);
+  min-height: 2.5rem;
+  padding-inline: 0.6rem;
+}
+
+.panel .waitlist-entries {
+  list-style: none;
+  padding: 0;
+  margin: 0.4rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.waitlist-entries li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+}
+
+.waitlist-entries li > :last-child:is(button) {
+  margin-inline-start: auto;
+}
+
+.seat-id {
+  white-space: nowrap;
 }
