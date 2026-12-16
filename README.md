@@ -206,6 +206,6 @@ Everything here was produced by commands run on this repository. Most files name
 
 Where a file lacks a detail, it is missing from the file and has not been added afterwards:
 
-- No date: `evidence/f02-npm-test.txt`, `evidence/i01-resilience.txt`, `evidence/review.md`.
+- No date: `evidence/f02-npm-test.txt`, `evidence/i01-resilience.txt`, `evidence/review.md`. In `evidence/load-test-results.txt` only the K02 runs are dated; the earlier runs, including those that missed the 500 ms target, have clock times only.
 - No machine: `evidence/coverage.txt`, `evidence/f02-npm-test.txt`, `evidence/i01-resilience.txt`, `evidence/review.md`, and two of the early `phase0` files (the test-runner trial and the self-check).
-- No commit: `evidence/coverage.txt`, `evidence/i01-resilience.txt`, `evidence/review.md`, `evidence/load-test-results.txt` (it names the task whose code it ran), `evidence/integration-tests.txt` and `evidence/resilience-tests.txt` (they name the task, not a hash). The other files name a commit.
+- No commit: `evidence/coverage.txt`, `evidence/i01-resilience.txt`, `evidence/review.md`, `evidence/load-test-results.txt` (it names the task whose code it ran), `evidence/integration-tests.txt` and `evidence/resilience-tests.txt` (they name the task, not a hash), and the three `evidence/phase0-*.txt` files (they were made before any code existed). `evidence/load-test-results.txt` names commits only for its later quoted runs.
