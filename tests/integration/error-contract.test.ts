@@ -6,13 +6,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ERROR_CODES } from '../../packages/contracts/src/errors.js';
 import { newUser, request } from '../support/api.js';
 import type { ApiResponse } from '../support/api.js';
-import { createTestEvent, dropTestEvent, rows, sleep } from '../support/db.js';
+import { createTestEvent, dropTestEvent, expectNoViolations, rows, sleep } from '../support/db.js';
 import { env } from '../support/env.js';
 
 const run = promisify(execFile);
 let eventId: string;
 beforeAll(async () => void (eventId = await createTestEvent()));
-afterAll(() => dropTestEvent(eventId));
+afterAll(async () => {
+  await expectNoViolations(eventId);
+  await dropTestEvent(eventId);
+});
 
 /** The error shape of SPEC section 6, and nothing else in the body. */
 function expectError(response: ApiResponse, status: number, code: string): void {

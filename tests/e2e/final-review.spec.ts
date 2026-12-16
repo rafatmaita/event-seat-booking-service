@@ -488,3 +488,51 @@ test('Leave waitlist does not scroll the page away from what the person looks at
   );
   expect(scrolled).toBe(0);
 });
+
+test.describe('a confirm that answered 503 but committed (edge0)', () => {
+  const first = {
+    holdId: '00000000-0000-4000-8000-0000000000f1',
+    seatIds: ['A-1-1'],
+    fromWaitlist: false,
+  };
+  const booking = { bookingId: '00000000-0000-4000-8000-0000000000f3', seatIds: ['A-1-1'] };
+  const busy = { status: 503, contentType: 'application/json', body: errorBody('SERVICE_UNAVAILABLE') };
+  const mockCommitted = (page: Page, committed: () => boolean) =>
+    mockMe(page, () => ({
+      activeHold: committed() ? null : { ...first, expiresAt: new Date(Date.now() + 600_000).toISOString() },
+      bookings: committed() ? [{ ...booking, confirmedAt: new Date().toISOString() }] : [],
+      waitlist: [],
+    }));
+
+  test('clears its own "service unavailable" message when the next poll shows the booking', async ({
+    page,
+    userName,
+  }) => {
+    test.setTimeout(60_000);
+    let committed = false;
+    await mockCommitted(page, () => committed);
+    await page.route('**/api/holds/*/confirm', (route) => {
+      committed = true; // the deadline answered 503, and the handler committed afterwards
+      return route.fulfill(busy);
+    });
+    await signIn(page, userName);
+    await page.getByRole('button', { name: 'Confirm booking' }).click();
+    await expect(page.getByTestId('notice')).toContainText('Booking confirmed: A-1-1', { timeout: 10_000 });
+    await expect(page.getByTestId('error')).toHaveCount(0);
+  });
+
+  test('keeps the same message of another action', async ({ page, userName }) => {
+    test.setTimeout(60_000);
+    let committed = false;
+    await mockCommitted(page, () => committed);
+    await page.route('**/api/events/*/waitlist', (route) =>
+      route.request().method() === 'POST' ? route.fulfill(busy) : route.fallback(),
+    );
+    await signIn(page, userName);
+    await joinButton(page).click();
+    await expect(page.getByTestId('error')).toContainText('The service is busy or unavailable');
+    committed = true; // a booking whose confirm this page never sent appears
+    await expect(page.getByTestId('notice')).toContainText('Booking confirmed: A-1-1', { timeout: 10_000 });
+    await expect(page.getByTestId('error')).toContainText('The service is busy or unavailable');
+  });
+});

@@ -30,10 +30,13 @@ await app.listen(config.port, '0.0.0.0');
 const server = app.getHttpServer();
 server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;
-// One line per refused request: the id, the parser's error code and whether a 400 was sent. Never header contents.
+// One line per client error (a refused request or a socket error such as a reset): the id, the parser's error code and whether a 400 was sent. Never header contents.
 const refusals = pino(loggerOptions(config.logLevel, config.instanceId));
 server.on('clientError', (error: NodeJS.ErrnoException, socket) =>
   answerClientError(socket, config.instanceId, ({ requestId, answered }) =>
-    refusals.warn({ req: { id: requestId }, code: error.code, answered }, 'request refused by the HTTP parser'),
+    refusals.warn(
+      { req: { id: requestId }, code: error.code, answered },
+      'connection error, or request refused before it was complete',
+    ),
   ),
 );

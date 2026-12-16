@@ -109,8 +109,8 @@ All on the final code, locally (macOS arm64, Node 24.21.0, pnpm 12.29.0 through 
 | `npm run coverage` (branch coverage of `packages/booking-core`, unit and core projects) | **57.14% (64 of 112): the 90% target is MISSED** (`evidence/coverage.txt`) |
 | `pnpm audit` | K02: exit 1, **1 high** finding: `effect` 3.20.0 (ReDoS in `Schema.TemplateLiteral`, fixed in 3.22.1), reached only through `prisma` > `@prisma/config` of the pinned Prisma 7.10.1. **K04: fixed** with a pnpm override for exactly that path (`'@prisma/config>effect': 3.22.1` in `pnpm-workspace.yaml`; the lockfile now resolves `effect@3.22.1`). `pnpm audit` then reports no known vulnerabilities. `prisma generate`, `npm run build`, the Docker builds, `npm test`, the browser tests and the resilience tests passed with it, and the fresh clone run applied the migration to an empty database with it (`evidence/clean-clone.txt`). |
 | Container users (`docker compose top`, `id`) | api, worker and web run as `node` (uid 1000). postgres runs as `postgres`, redis as `redis`, rabbitmq as its own user. **The gateway's master process runs as root** (its worker as `nginx`), as in the stock image; not changed. |
-| Credential search over tracked files | no key, token or private key; the only passwords are the local defaults `booking` in `compose.yaml` and `.env.example`, which say they are not secrets |
-| `.github/workflows/ci.yml` | **Ran on GitHub, all green, on two earlier commits.** Pull request 24 (commit c1d0dda, run 49739990087) and pull request 25 (commit 67b1a4d, run 49739999908): `static-and-unit` and `stack-tests` passed in both (the log step for failures was skipped, as it should be). It was written and its commands were run locally first. **The commits of K04 have not run on GitHub yet.** Actions are pinned by full commit SHA (tags `v4.2.2` and `v4.4.0`, looked up with `git ls-remote`), `permissions: contents: read`. No browser tests in CI. |
+| Credential search over tracked files | no key, token or private key; the only passwords are the local defaults `booking:booking`, in `compose.yaml` and `.env.example` (which say they are not secrets) and as fallbacks in `packages/config/src/env.ts`, `packages/database/prisma.config.ts` and `tests/support/env.ts` |
+| `.github/workflows/ci.yml` | **Ran on GitHub, all green, on four earlier commits.** Pull request 24 (commit c1d0dda, run 49739990087) and pull request 25 (commit 67b1a4d, run 49739999908): `static-and-unit` and `stack-tests` passed in both (the log step for failures was skipped, as it should be). It was written and its commands were run locally first. Later also green on the last commits of K04 (3d700f2, pull request 26) and L01 (29cbce7, pull request 27). **The commits of K05 had not run on GitHub when this was written.** Actions are pinned by full commit SHA (tags `v4.2.2` and `v4.4.0`, looked up with `git ls-remote`), `permissions: contents: read`. No browser tests in CI. |
 
 ## Closing fixes (K04), after the reviews of H05, K02 and K01
 
@@ -119,6 +119,29 @@ after its answer is gone was reworded from "request failed after the client left
 client left", because the deadline's 503 is an answer, not a departure; the K02 text above quotes the old wording as it was then.
 The control-character check, the `pnpm audit` result and the web page fixes are in the rows and text above and in `TASKS.md`.
 
+## Final review of the whole project (K05)
+
+Four AI readers each read the finished project from one angle (the brief against the delivered files, the core code and
+its design documents, the edges of the web page and the API, and whether every claim in the documents is true). A second
+AI reader then checked every finding on its own, and where the two differed the second reader's fix was used. No human
+reviewed the code. The review changed nothing and ran nothing against the application. A few small shell checks were made
+(a placeholder in a curl command, a failing pipeline under pipefail, a trial print of a document). The behaviour and test
+changes below were run afterwards; the `diagnose()` branch and the new client-error log text were not exercised.
+
+The findings file lists 28 findings: 23 for the code and documents on this branch, and 5 about material that is not on
+this branch (they belong to a later task). Of the 23, 22 were confirmed as written and 1 (`truth12`) was half refuted: its
+line 45 part was refuted and left as it is, because the K04 section says the K02 text quotes the old wording; its other part
+(the passwords) was fixed. No critical problem and
+no booking bug was found. Most findings are documents that said less or more than the code does.
+
+Fixed here: the page now clears a confirm's own "service unavailable" message when the next poll shows the booking
+(test `a confirm that answered 503 but committed (edge0)` in `tests/e2e/final-review.spec.ts`, failed on the old page);
+two more direct writes that the database must refuse, each asserting its own constraint name; T2 with a wider timing spread;
+the invariants check in three more integration files; the stale statements in `docs/CONCURRENCY_AND_CONSISTENCY.md`,
+`docs/DATABASE_DESIGN.md`, two decision records, `docs/PROJECT_STRUCTURE.md`, `docs/TESTING_STRATEGY.md`, README, SPEC,
+REQUIREMENTS and DESIGN; two code comments; the log text of the client-error handler; and `diagnose()` in
+`scripts/verify-clean-clone.sh`. Details: `TASKS.md` (K05).
+
 ## Not checked
 
 - No human review, penetration test or audit of the dependencies' code beyond `pnpm audit`.
@@ -126,6 +149,6 @@ The control-character check, the `pnpm audit` result and the web page fixes are 
   through a proxy, by an error built from the library's documented code, and by a configuration check.
 - The consumers' stall during a resource alarm is a known limit, not tested.
 - Branch coverage of the use cases that are reached only through HTTP is not measured (see `evidence/coverage.txt`).
-- The workflow in `.github/workflows/ci.yml` ran on GitHub for the two commits named above, not for the commits of K04; the browser tests, the resilience tests and the load run are not part of it and were run locally only.
+- The workflow in `.github/workflows/ci.yml` ran on GitHub for the four commits named above, not for the commits of K05; the browser tests, the resilience tests and the load run are not part of it and were run locally only.
 - The load results depend on this machine's storage: p95 over 500 ms was seen in earlier runs (header of
   `evidence/load-test-results.txt`); the six runs of this task were all under 500 ms, which does not remove those results.

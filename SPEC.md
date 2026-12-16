@@ -170,7 +170,7 @@ Rules:
 - **Stored:** every outcome of a request that passed the limiter: 200, 201, 400, 404, 409. **Not stored:** 422 (the first record stays), 429 and 5xx, and requests rejected before they can be identified (missing user, bad key, unparseable JSON).
 - The body is stored as text and replayed exactly. A replay returns the original answer even if the hold has since ended.
 - The fingerprint of a confirm uses the hold id in lowercase, so the same id in upper case is the same request.
-- Idempotency reads the clock on its own, not from the event lock. The look-up of a stored record uses `clock_timestamp()` inside its statement to decide whether the record is still alive, before the transaction and again under the key lock. The `created_at` of a new record (and so its 24 hours) is a separate reading taken right after the key lock, before the event lock, because a 400 or 404 never takes the event lock. It is not the transaction's `T` (§4.1); it only decides how long a record lives.
+- Idempotency reads the clock on its own, not from the event lock. The look-up of a stored record uses `clock_timestamp()` inside its statement to decide whether the record is still alive, before the transaction and again under the key lock. The `created_at` of a new record (and so its 24 hours) is a separate reading taken right after the key lock, before the event lock, because a 400 or 404 may be answered without taking the event lock. It is not the transaction's `T` (§4.1); it only decides how long a record lives.
 - Valid for 24 hours by database time; an expired record is treated as absent and overwritten.
 
 ### 7.2 Rate limit (R8)
@@ -241,7 +241,7 @@ Pinned libraries (checked against npm on 2026-12-15): TypeScript 6.0.3 (7.x is o
 | T3 | A worker killed mid-allocation: no seat offered twice, no entry offered twice, work completes after restart |
 | T4 | 15 requests from one user, both instances: exactly 10 pass the limiter, 5 × 429 with `Retry-After` |
 | T5 | Same key twice, and in parallel: one hold, identical status and body |
-| Invariants | `tests/invariants.sql` returns zero rows after every test and load run |
+| Invariants | `tests/invariants.sql` returns zero rows after the integration tests that change seats and after every load run |
 | Load | 1,000 users within a minute; report printed from real traffic and SQL; zero double bookings |
 | Setup | Fresh clone, one command, 500 free seats; restart keeps data |
 
@@ -252,6 +252,7 @@ Targets to measure, not promises: p95 under 250 ms in normal use and under 500 m
 ## 11. Assumptions and known limits
 
 - Waitlist allocation is triggered by a release (R7) or when a skipped user becomes eligible. Joining while enough seats are already free does not create an offer: those seats can simply be held.
+- A waiting user who already has an active hold is passed over, because R2 allows one hold per user. The entry keeps its place and is reconsidered when that hold ends; meanwhile a later entry can get the seats.
 - With a key, a 400 is stored like any other first response, so reusing that key with a corrected body returns 422.
 - If an offer lapses, its entry stays `offered` and is not re-queued.
 - A booking does not count as an active hold, so a user can book more than once.

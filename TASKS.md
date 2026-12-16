@@ -8,7 +8,7 @@
 
 **Spec:** [SPEC.md](SPEC.md), with the exact DDL in [docs/schema.sql](docs/schema.sql). Read both before any task. If this file disagrees with SPEC.md, SPEC.md wins. Schedule, gates and risks: [PLAN.md](PLAN.md).
 
-**State today:** built and tested through K04. K03 (monitoring) was cut; L01 (documents) is done, L02 and L03 remain. The status of each task is in its heading, and each rule is traced to its tests and evidence in [REQUIREMENTS.md](REQUIREMENTS.md). Real run output is in [evidence/](evidence/). Nothing is `verified` in the sense of the legend below, because the reviews were made by AI and no human has reviewed the code.
+**State today:** built and tested through K05. K03 (monitoring) was cut; L01 (documents) is done, L02 and L03 remain. The status of each task is in its heading, and each rule is traced to its tests and evidence in [REQUIREMENTS.md](REQUIREMENTS.md). Real run output is in [evidence/](evidence/). Nothing is `verified` in the sense of the legend below, because the reviews were made by AI and no human has reviewed the code.
 
 ## Global constraints
 
@@ -70,7 +70,7 @@ Letters group tasks by phase. **Work in the order below**, not alphabetically: t
 | 7 | E03, F01, F02 | `waitlist`, **T3** | 3 |
 | 8 | I01, G02 | Failure windows, complete API | |
 | 9 | H01, H02, H03, H04, H05 | Web page and browser tests | 4 |
-| 10 | I02, J01, K01, K02, K04 | Outages, load report, fresh clone, audit, closing fixes | 5 |
+| 10 | I02, J01, K01, K02, K04, K05 | Outages, load report, fresh clone, audit, closing fixes, final-review fixes | 5 |
 | 11 | K03 | Optional monitoring (cut) | |
 | 12 | L01, L02, L03 | Documents, session export, submission package | 6 |
 
@@ -927,12 +927,12 @@ Total run time: <measured seconds>
 
 **Consumes** the root scripts and all evidence. **Produces** review record and fixes.
 
-- [x] Write the workflow: install from the lockfile, format, lint, typecheck, build, unit tests; then start Compose and run core and integration tests. It cannot run before the owner publishes the repository, so describe it as not yet run. Written; lint runs after the build (a fresh copy failed lint before it); **it has not run on GitHub**.
+- [x] Write the workflow: install from the lockfile, format, lint, typecheck, build, unit tests; then start Compose and run core and integration tests. It cannot run before the owner publishes the repository, so describe it as not yet run. Written; lint runs after the build (a fresh copy failed lint before it); **it has not run on GitHub**. Later: it ran green for commits c1d0dda and 67b1a4d (`evidence/review.md`).
 - [x] Run the same commands locally. Expected: exit 0 for each. Run in a clean copy from `git ls-files`: all exit 0.
 - [x] Measure branch coverage of `packages/booking-core` with `@vitest/coverage-v8`, pinned to the Vitest version, over the unit and core projects. Save the figure in `evidence/` and compare it with the 90% target. Report a lower figure as it is; do not add tests without useful assertions to raise it. Measured 57.14%: **the 90% target is missed** (`evidence/coverage.txt`).
 - [x] Ask a reviewer who did not write the code to attack it in separate passes: locking and SQL, messaging and recovery, API and idempotency, security and containers, web page. Each finding needs a file, a line and a way to reproduce it. Done by five AI passes, each finding checked by a second AI reader; no human reviewer (`evidence/review.md`).
 - [x] Turn each confirmed finding into a failing test, then fix it. Record rejected findings with the reason.
-- [x] Run `pnpm audit` and check that images run as a non-root user and that the repository contains no real credential. Record the results and anything that could not be checked. One high `effect` finding through the pinned Prisma remains; the gateway's master process is root (`evidence/review.md`).
+- [x] Run `pnpm audit` and check that images run as a non-root user and that the repository contains no real credential. Record the results and anything that could not be checked. One high `effect` finding through the pinned Prisma remains; the gateway's master process is root (`evidence/review.md`). Fixed in K04 (the `effect` finding).
 - [x] Run `npm test`, `npm run test:resilience`, `npm run test:e2e` and `npm run load` after the last fix. Expected: exit 0. Update the evidence files if the code changed.
 - [x] Commit: `chore: add CI checks and fix review findings`
 
@@ -975,6 +975,26 @@ Total run time: <measured seconds>
 - [x] Full checks on the final code: typecheck, lint, format check, `npm test`, `npm run test:e2e`, `npm run test:resilience`.
 - [x] Commit, stop the development stack, run `bash scripts/verify-clean-clone.sh`, save its output as `evidence/clean-clone.txt`, start the stack again and commit the evidence.
 - [x] Commit: `fix: close the minor points of the last reviews`
+
+### K05: Fixes from the final review
+
+**Priority** P1 · **Depends on** K04, L01 · **Covers** the findings of the final review of the whole project (`evidence/review.md`) · **Status:** tested
+
+**Files**
+- Modify: `apps/web/src/components/board.tsx`, `apps/api/src/main.ts`, `packages/database/src/outbox.ts`, `packages/booking-core/src/idempotency.ts`, `scripts/verify-clean-clone.sh`, `tests/integration/` (`schema`, `t2-confirm-vs-expiry`, `error-contract`, `error-log-once`, `rate-limit-window`), `tests/e2e/final-review.spec.ts`, README, SPEC, REQUIREMENTS, DESIGN, TASKS, `docs/`, `evidence/`
+
+**Consumes** the finished stack and the findings of the final review. **Produces** nothing other tasks need. No new features.
+
+- [x] A confirm that answered 503 and then shows as booked in the next poll clears its own error; an error of another action with the same code stays (`tests/e2e/final-review.spec.ts`, failed on the old page first).
+- [x] Two more refused direct writes in the schema test (a second booking of a seat, a second offer for one waitlist entry), each asserting the name of its constraint; each was shown to be accepted when that constraint is dropped inside a rolled-back transaction.
+- [x] T2 with a deadline of 400 ms and confirms sent from 200 ms before it to 60 ms after it; run at least 5 times, win counts reported.
+- [x] The invariants check runs in `error-contract`, `error-log-once` and `rate-limit-window`; README, SPEC and REQUIREMENTS no longer say "after every test".
+- [x] Documents: `CONCURRENCY_AND_CONSISTENCY.md`, `DATABASE_DESIGN.md`, ADR 0006 and 0008, `PROJECT_STRUCTURE.md`, `TESTING_STRATEGY.md`, README (ports, load claim, the R7 skip, the confirm example), SPEC section 11 and the idempotency line, REQUIREMENTS counts, DESIGN (stays under its earlier length), K02 lines of this file, `evidence/review.md` (a section on the final review and the password line).
+- [x] Code comments of `outbox.ts` and `idempotency.ts` corrected; the client-error log text is neutral; `diagnose()` in the clean-clone script cannot end the script.
+- [x] Full checks on the final code: typecheck, lint, format check, `npm test`, `npm run test:e2e`, the resilience files touched.
+- [x] Commit: `fix: close the findings of the final review`
+- [x] Stop the stack, run `bash scripts/verify-clean-clone.sh`, save its output as `evidence/clean-clone.txt`, start the stack again, update the counts quoted from it.
+- [x] Commit: `test: record the fresh clone run on the final code`
 
 ---
 

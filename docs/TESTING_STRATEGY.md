@@ -25,7 +25,7 @@ Common to all: users and events are created for the test, assertions are made on
 **T1** ([t1-same-seat.test.ts](../tests/integration/t1-same-seat.test.ts)). 200 distinct users send a hold for `B-4-7` in one `Promise.all` through the gateway. Asserts one 201, 199 × 409 each with `SEAT_UNAVAILABLE` and the seat listed, and that **two different `X-Instance-Id` values** answered, so the race crossed processes. Then asserts in SQL: exactly one hold, exactly one non-free seat, no booking. Limit: `Promise.all` starts the requests in one tick but is not a true start barrier.
 
 **T2** ([t2-confirm-vs-expiry.test.ts](../tests/integration/t2-confirm-vs-expiry.test.ts)). Three tests:
-- *50 races.* Each run takes a fresh hold, moves its deadline to about 120 ms ahead using the database clock (`expireIn` shifts `created_at` too, so the hold still lasts 10 minutes and no production value changes), waits 90 to 150 ms, then confirms. The worker is not told anything; it picks up its own expiry. Each run must end as booked (booking, `booked` seat) or as `expired` with a `free` seat and `HOLD_EXPIRED`.
+- *50 races.* Each run takes a fresh hold, moves its deadline to about 400 ms ahead using the database clock (`expireIn` shifts `created_at` too, so the hold still lasts 10 minutes and no production value changes), waits 200 to 460 ms, then confirms. The worker is not told anything; it picks up its own expiry. Each run must end as booked (booking, `booked` seat) or as `expired` with a `free` seat and `HOLD_EXPIRED`.
 - *Late confirm behind the lock.* The test locks the event row, queues a confirm before the deadline, waits until the confirm is waiting for the lock, lets the deadline pass, then releases. The confirm must fail. This is the test that catches `now()`.
 - *Early confirm.* Confirm 1.5 s before the deadline wins, and the later expiry changes nothing.
 
@@ -62,7 +62,7 @@ What was **not** learned: whether the real worker's write order and query text m
 
 ## 5. Weaknesses in the tests, as known now
 
-1. **T2's 50 races rarely meet the worker.** The relay polls every 250 ms ([SPEC §5](../SPEC.md#5-background-work-r10)), so the worker usually acts well after the deadline, while the confirms land within about 30 ms of it. The runs mostly test the deadline decision. This is reasoning from the design, not a measurement; the test prints how many runs each side won and asserts that both sides won at least once. The queue case is no longer left to chance: `tests/core/confirm-vs-expiry.test.ts` queues a real confirm and the worker's expiry behind the event lock, in both orders, and checks one consistent result (K02).
+1. **T2's 50 races rarely meet the worker.** The relay polls every 250 ms ([SPEC §5](../SPEC.md#5-background-work-r10)), so the worker usually acts well after the deadline, while the confirms are sent from 200 ms before the deadline to 60 ms after it (steps of 10 ms; seven of the 27 steps are within 30 ms of it, so the close race is met, and a slow machine still lets the early ones win). The runs mostly test the deadline decision. This is reasoning from the design, not a measurement; the test prints how many runs each side won and asserts that both sides won at least once. The queue case is no longer left to chance: `tests/core/confirm-vs-expiry.test.ts` queues a real confirm and the worker's expiry behind the event lock, in both orders, and checks one consistent result (K02).
 2. **T3 depends on implementation details.** It needs the worker to insert the offer hold before updating seats (the foreign keys force this order) and a seat-update query whose text contains `update` and `seats`. It fails loudly, not silently, if either changes.
 3. **No kill exactly between commit and acknowledgement.** That window cannot be forced from outside without a hook in the worker, and the rules forbid one. The T3 duplicate test and `tests/resilience/crash-before-ack.test.ts` (ten SIGKILL rounds, and a 45 s wait) check that a repeated delivery changes nothing, but they do not claim to hit the window.
 4. **Retry-After is checked for range, not accuracy.** T4 compares it with 1 to 60. The window itself is tested in `rate-limit-window.test.ts` by moving the Redis scores back, not by waiting a minute.
@@ -79,7 +79,7 @@ What was **not** learned: whether the real worker's write order and query text m
 
 | Area | Not tested |
 |---|---|
-| Broker and worker | A real kill between commit and acknowledgement (item 3); both workers processing messages at the same time (`broker-outage.test.ts` only checks that each has its consumers); a live RabbitMQ resource alarm; a lost broker volume ([FAILURE_SCENARIOS.md](FAILURE_SCENARIOS.md) row 17) |
+| Broker and worker | A failed acknowledgement (row 9 of [FAILURE_SCENARIOS.md](FAILURE_SCENARIOS.md)); a real kill between commit and acknowledgement (item 3); both workers processing messages at the same time (`broker-outage.test.ts` only checks that each has its consumers); a live RabbitMQ resource alarm; a lost broker volume ([FAILURE_SCENARIOS.md](FAILURE_SCENARIOS.md) row 17) |
 | Rate limiter | The exact value of `Retry-After` |
 | Browser | A native speaker's review of the Arabic text (not a test; not done); a forward jump of the device clock while answers arrive |
 | Operations | Alerts and dashboards (K03 was cut) |

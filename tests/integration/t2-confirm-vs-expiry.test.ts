@@ -31,9 +31,11 @@ describe('T2: confirm and expiry at the same moment', () => {
       const seat = `${'ABCDE'[run % 5]}-${1 + Math.floor(run / 5)}-1`;
       const holdId = await mustHold(eventId, user, [seat]);
 
-      // Confirms land from 30 ms before to 30 ms after the deadline. The worker picks the expiry up itself.
-      await expireIn(holdId, 120);
-      await sleep(90 + (run % 13) * 5);
+      // The deadline is 400 ms away. Confirms are sent from 200 ms before it to 60 ms after it, in steps of 10 ms, so
+      // the close race is met (seven steps are within 30 ms of it) and a slow machine, which delays every confirm by
+      // some tens of ms, still lets the early ones win. The worker picks the expiry up itself.
+      await expireIn(holdId, 400);
+      await sleep(200 + (run % 27) * 10);
       const response = await confirm(holdId, user);
 
       const final = await waitFor('hold to reach a final state', async () => {
@@ -53,7 +55,7 @@ describe('T2: confirm and expiry at the same moment', () => {
 
     console.log(`T2 winners: confirm ${wins.confirm}, expiry ${wins.expiry}`);
     // Each run adds to exactly one counter, so the sum proves nothing. Both sides must really have won: the confirms
-    // land from 30 ms before to 30 ms after the deadline.
+    // are sent from 200 ms before the deadline to 60 ms after it.
     expect(wins.confirm).toBeGreaterThan(0);
     expect(wins.expiry).toBeGreaterThan(0);
     expect(wins.confirm + wins.expiry).toBe(50);

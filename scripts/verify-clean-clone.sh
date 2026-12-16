@@ -107,8 +107,8 @@ if [ "$NO_CACHE" = 1 ]; then
 fi
 # What a person would look at first when the stack does not come up.
 diagnose() {
-  docker compose ps -a 2>&1 | scrub
-  docker compose logs --no-color --tail 30 2>&1 | scrub
+  docker compose ps -a 2>&1 | scrub || true
+  docker compose logs --no-color --tail 30 2>&1 | scrub || true
 }
 log "docker compose up -d --wait (no .env file)"
 quiet docker compose up -d --wait || { diagnose; fail "docker compose up -d --wait exited non-zero"; }
