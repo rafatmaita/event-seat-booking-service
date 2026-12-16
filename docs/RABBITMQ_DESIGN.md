@@ -1,6 +1,6 @@
 # RabbitMQ design
 
-Design only; nothing here has been built or run. The rules are in [SPEC section 5](../SPEC.md#5-background-work-r10), which this file expands but does not replace. It assumes decision D2 (built-in delayed retry) as recommended in [SPEC section 2](../SPEC.md#2-decisions-that-need-the-owners-approval). Values marked *proposed* are not in SPEC.md.
+This describes the messaging as built (`packages/messaging`, `apps/worker`) and checked by the tests named in [FAILURE_SCENARIOS.md](FAILURE_SCENARIOS.md) and [evidence/](../evidence/). The rules are in [SPEC section 5](../SPEC.md#5-background-work-r10), which this file expands but does not replace. It assumes decision D2 (built-in delayed retry) as recommended in [SPEC section 2](../SPEC.md#2-decisions-that-need-the-owners-approval).
 
 Principle: PostgreSQL decides what must happen and when; RabbitMQ delivers it. Losing every message must never lose work.
 
@@ -37,7 +37,7 @@ Dead-lettering from a quorum queue is at-most-once by default. That is acceptabl
 
 Topology and consumers are created in amqplib's recovery `setup` function ([SPEC section 5](../SPEC.md#5-background-work-r10)). Redeclaring a queue with different arguments fails with `PRECONDITION_FAILED`, so a change to the table above needs a new queue name or an explicit delete during a maintenance step.
 
-Publisher and consumer use separate channels on the same connection (proposed). Consumers: one per queue per worker, prefetch 3 each. Two queues give at most 6 deliveries in progress, which leaves 2 of the worker's 8 connections for the relay and the reconciler. RabbitMQ does not support one channel-wide limit on quorum queues, so the limit is per consumer.
+Publisher and consumer use separate channels on the same connection. Consumers: one per queue per worker, prefetch 3 each. Two queues give at most 6 deliveries in progress, which leaves 2 of the worker's 8 connections for the relay and the reconciler. RabbitMQ does not support one channel-wide limit on quorum queues, so the limit is per consumer.
 
 A resource alarm (disk or memory) makes RabbitMQ block the connections that publish: it sends `connection.blocked` and stops reading from them. The publisher listens for `blocked` and `unblocked`; while blocked, `ready()` is false and the relay claims nothing, so the alarm does not use up leases or buffer copies that cannot be withdrawn. The consumers share that connection (a separate one was not added, to keep the worker simple), so while the alarm lasts their acknowledgements are not read either and they stall at prefetch 3. This is safe, because `completed_at` makes a repeated delivery harmless, and the work goes on when the alarm ends. Test: `tests/core/broker.test.ts` sends the `blocked` and `unblocked` frames through a proxy; a live alarm was not provoked.
 
@@ -56,7 +56,7 @@ Fields as in SPEC: `messageId`, `type`, `schemaVersion` (1), `correlationId`, `e
 | Repair | overdue holds, `handoff` seats | inserts or reopens rows | Under the event lock; logs an error if it finds anything |
 | Clean-up | old rows | deletes | Hourly |
 
-Relay detail beyond SPEC (*proposed*): do not claim rows while the publisher channel is down, so a broker outage does not burn leases. Confirm timeout 5 s, below the lease. A returned (unroutable) message or a missing confirm leaves the row unmarked; it becomes due again when the lease expires.
+Relay detail beyond SPEC: the relay does not claim rows while the publisher channel is down, so a broker outage does not burn leases. The confirm timeout is 5 s (`CONFIRM_TIMEOUT_MS`), below the 30 s lease. A returned (unroutable) message or a missing confirm leaves the row unmarked; it becomes due again when the lease expires.
 
 ## 4. Sequence diagrams
 

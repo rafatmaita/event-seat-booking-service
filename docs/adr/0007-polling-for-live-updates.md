@@ -21,4 +21,4 @@ Option 3, as in [SPEC §8](../../SPEC.md#8-web-page). The page polls `/seats` an
 - No connection state is shared between the two instances.
 - Cost is two requests per second per open page. The 500-seat map is about 33.5 KB per response before compression ([docs/PERFORMANCE_STRATEGY.md](../PERFORMANCE_STRATEGY.md)).
 - This does not scale to 50,000 seats unchanged. Server-sent events and change-only updates are the way forward.
-- Freshness has not been measured.
+- Freshness is tested in a browser: `tests/e2e/seat-map.spec.ts` ("a seat taken elsewhere changes within 2 seconds"). It was run, not measured as a distribution.

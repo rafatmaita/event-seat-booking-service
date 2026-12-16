@@ -22,4 +22,4 @@ Option 2. The consumer locks the outbox row. If `completed_at` is set it stops; 
 - One row shows "published but never processed". Lost work can be re-sent, and no dedup record blocks it ([SPEC §5](../../SPEC.md#5-background-work-r10)).
 - Delivery is at-least-once. The effect happens once.
 - Rows completed over 24 hours ago are deleted. A message whose row is gone is acknowledged and changes nothing.
-- No test targets the relay or reconciler directly yet. The consumer's duplicate check has one ([t3-worker-crash.test.ts](../../tests/integration/t3-worker-crash.test.ts)), not yet run on the application.
+- Tests: the relay, reconciler and consumer have their own tests in `tests/core` ([relay.test.ts](../../tests/core/relay.test.ts), [reconciler.test.ts](../../tests/core/reconciler.test.ts), [consumer.test.ts](../../tests/core/consumer.test.ts)). The duplicate check is shown by [t3-worker-crash.test.ts](../../tests/integration/t3-worker-crash.test.ts) and by `tests/resilience/relay-crash.test.ts` and `crash-before-ack.test.ts`, which ran against the real stack ([evidence](../../evidence/resilience-tests.txt)).

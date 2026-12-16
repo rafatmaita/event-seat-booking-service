@@ -1,6 +1,6 @@
 # Project structure
 
-Design only. Entries marked **exists** are in the repository today; everything else is planned. Names, versions and the toolchain are in [SPEC.md](../SPEC.md) ([section 9](../SPEC.md#9-setup-and-topology)); the architecture is in [ARCHITECTURE.md](ARCHITECTURE.md).
+The layout of the repository as built. Names, versions and the toolchain are in [SPEC.md](../SPEC.md) ([section 9](../SPEC.md#9-setup-and-topology)); the architecture is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 The layout follows the owner's brief with three packages removed or merged, as the brief allows. It also has to fit what the tests already import.
 
@@ -20,23 +20,25 @@ event-seat-booking-service/
 │   ├── messaging/           topology, envelope validation, publisher, consumer harness, outbox port
 │   └── config/              validated environment, one schema per runtime
 ├── infrastructure/
-│   ├── docker/              Dockerfile, entrypoints
-│   ├── nginx/               gateway config
-│   └── monitoring/          only if the optional profile is built
-├── tests/                   exists
-│   ├── unit/                exists: allocation, request rules
-│   ├── integration/         exists: T1 to T5, schema, holds, waitlist
-│   ├── support/             exists: HTTP, database and worker helpers; global setup
-│   ├── e2e/                 planned: Playwright
-│   ├── load/                planned: the load script
-│   └── invariants.sql       exists
-├── docs/                    exists: SPEC support documents, schema.sql, adr/
-├── evidence/                exists: real run output only
+│   ├── docker/              app.Dockerfile (API, worker, migrate) and web.Dockerfile
+│   └── nginx/               gateway config
+├── scripts/                 verify-clean-clone.sh
+├── .github/workflows/       ci.yml
+├── tests/
+│   ├── unit/                pure rules, configuration, log redaction, Nginx and Compose files
+│   ├── core/                transactional code on the Compose PostgreSQL, and the broker through a proxy
+│   ├── integration/         through the gateway: T1 to T5, schema, holds, waitlist, error contract
+│   ├── resilience/          slow tests that stop, pause or kill containers (own config, not in `npm test`)
+│   ├── e2e/                 Playwright against the page on port 3000
+│   ├── load/                the load script (run.ts), its report and its database checks
+│   ├── support/             HTTP, database, broker and worker helpers; global setup
+│   └── invariants.sql
+├── docs/                    support documents, schema.sql, adr/
+├── evidence/                real run output only
 ├── compose.yaml             must be in the repository root
 ├── .env.example, package.json, pnpm-workspace.yaml, pnpm-lock.yaml, tsconfig.base.json
-├── vitest.config.ts         exists
-├── SPEC.md, PLAN.md, TASKS.md, REQUIREMENTS.md   exist
-└── README.md, DESIGN.md     planned
+├── vitest.config.ts, vitest.resilience.config.ts
+└── README.md, DESIGN.md, SPEC.md, PLAN.md, TASKS.md, REQUIREMENTS.md
 ```
 
 Why `compose.yaml` is in the root: `tests/support/workers.ts` runs `docker compose kill worker-1` from the working directory the tests start in. `worker-1` and `worker-2` therefore must be two services, not replicas of one.
@@ -48,7 +50,7 @@ Why `compose.yaml` is in the root: `tests/support/workers.ts` runs `docker compo
 | `packages/observability` | Dropped | Logging is `nestjs-pino` in the API and plain Pino in the worker; correlation ids travel in the message envelope. A shared package would hold a few lines |
 | `tests/concurrency` | Dropped | T1 to T5 are in `tests/integration`, where they already are |
 | `docs/diagrams`, `docs/runbooks` | Dropped | Diagrams are Mermaid inside each document; runbook steps sit in [INFRASTRUCTURE.md](INFRASTRUCTURE.md) and [RABBITMQ_DESIGN.md](RABBITMQ_DESIGN.md) |
-| `.github/workflows` | Only if CI is built | Local commands must work without it |
+| `.github/workflows` | Kept: one `ci.yml` | Local commands work without it; CI runs the same commands |
 
 `packages/config` is kept because the API, the worker and the migration job each need the same validated variables. If it stays under about 100 lines, merge it into `packages/contracts`.
 
@@ -80,11 +82,11 @@ The `.js` suffix is for ESM; the source files are `.ts`. Tests import by relativ
 - `messaging` defines its own small outbox interface (claim due rows, mark published, mark completed); `apps/worker` connects it to the SQL in `database`. This keeps the broker code free of storage code and the reverse.
 - Use cases receive a transaction object with named operations, not a generic repository, so the lock order of [SPEC 4.1](../SPEC.md#41-one-lock-then-the-clock) stays visible in the use case.
 - No HTTP, Redis or AMQP call inside a use case that holds a database transaction ([SPEC 4.1](../SPEC.md#41-one-lock-then-the-clock)).
-- `now()` and `CURRENT_TIMESTAMP` do not appear in any SQL in `packages/database` (same section). A lint or grep check in CI is proposed.
-- No circular imports; check with a tool in CI (proposed).
+- `now()` and `CURRENT_TIMESTAMP` do not appear in any SQL in `packages/database` (same section). `tests/unit/forbidden-code.test.ts` fails if `now()`, `CURRENT_TIMESTAMP` or `.nack(` appears in the source of an app or package; it runs in `npm test` and in CI.
+- No circular imports. No tool checks this; it was not measured.
 
 ## 4. Naming
 
-- Workspace names `@booking/<package>` (proposed).
-- Files in kebab-case; one use case per file under `booking-core/src/use-cases/` (proposed).
+- Workspace names `@booking/<package>`.
+- Files in kebab-case; one use case per file under `booking-core/src/use-cases/` 
 - Environment variable names are listed in [INFRASTRUCTURE.md](INFRASTRUCTURE.md); only `packages/config` reads `process.env`.

@@ -8,7 +8,7 @@
 
 **Spec:** [SPEC.md](SPEC.md), with the exact DDL in [docs/schema.sql](docs/schema.sql). Read both before any task. If this file disagrees with SPEC.md, SPEC.md wins. Schedule, gates and risks: [PLAN.md](PLAN.md).
 
-**State today:** in progress. The API, booking core and database layer are built; messaging, workers and the web page follow in the order below. The status of each task is in its heading. What has been run is recorded in [evidence/](evidence/): a model of the design on PostgreSQL, and a self-check of the test suite against a throwaway stand-in. Neither is evidence for T1–T5.
+**State today:** built and tested through K04. K03 (monitoring) was cut; L01 (documents) is done, L02 and L03 remain. The status of each task is in its heading, and each rule is traced to its tests and evidence in [REQUIREMENTS.md](REQUIREMENTS.md). Real run output is in [evidence/](evidence/). Nothing is `verified` in the sense of the legend below, because the reviews were made by AI and no human has reviewed the code.
 
 ## Global constraints
 
@@ -70,8 +70,8 @@ Letters group tasks by phase. **Work in the order below**, not alphabetically: t
 | 7 | E03, F01, F02 | `waitlist`, **T3** | 3 |
 | 8 | I01, G02 | Failure windows, complete API | |
 | 9 | H01, H02, H03, H04, H05 | Web page and browser tests | 4 |
-| 10 | I02, J01, K01, K02 | Outages, load report, fresh clone, audit | 5 |
-| 11 | K03 | Optional monitoring | |
+| 10 | I02, J01, K01, K02, K04 | Outages, load report, fresh clone, audit, closing fixes | 5 |
+| 11 | K03 | Optional monitoring (cut) | |
 | 12 | L01, L02, L03 | Documents, session export, submission package | 6 |
 
 Task IDs have two digits (`D01`) so they cannot be confused with the decisions D1–D5 in SPEC §2.
@@ -437,7 +437,7 @@ export class HoldRateLimiter { takeSlot(userId: string, idempotencyKey: string |
 ```
 
 - [x] Write `tests/integration/rate-limit-window.test.ts`. It uses its own `ioredis` client (add it to the root dev dependencies):
-  - `a slot frees when its minute ends, and a refused request did not extend the wait`: use 10 slots, get one 429, move all scores in the user's sorted set back 61,000 (scores are milliseconds); the next hold is not 429.
+  - `a slot frees when its minute ends, and a refused request does not use a slot`: use 10 slots, get one 429, move all scores in the user's sorted set back 61,000 (scores are milliseconds); the next hold is not 429.
   - `a 429 key can be used after the wait`: with a key refused by 429, after the same shift, the same key returns 201.
 - [x] `UP`, run `npm run test:integration -- t4-rate-limit`. Expected: fails; all 15 requests pass.
 - [x] Implement the script from SPEC §7.2. Redis key: `rate:hold:<userId>`. Read time with Redis `TIME` inside the script; the score is `seconds * 1000 + floor(microseconds / 1000)`. Configure `ioredis` to fail fast (no offline queue, 500 ms command timeout); an error becomes `RateLimiterUnavailable`, then 503.
@@ -938,7 +938,7 @@ Total run time: <measured seconds>
 
 ### K03: Optional monitoring profile
 
-**Priority** P2 · **Depends on** J01, K01 · **Covers** [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) §10 · **Status:** planned; the first task to cut
+**Priority** P2 · **Depends on** J01, K01 · **Covers** [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) §10 · **Status:** skipped. It was the first task to cut and was cut: no monitoring profile, metrics, dashboard or alerts exist. What would be monitored is written in [DESIGN.md](DESIGN.md). The steps below stay unticked
 
 **Files**
 - Create: `infrastructure/monitoring/`
@@ -982,7 +982,7 @@ Total run time: <measured seconds>
 
 ### L01: README, DESIGN, requirements matrix and AI log
 
-**Priority** P0 · **Depends on** K02 · **Covers** SPEC §1 (documents) · **Status:** planned
+**Priority** P0 · **Depends on** K02 · **Covers** SPEC §1 (documents) · **Status:** tested
 
 **Files**
 - Create: `README.md`, `DESIGN.md`
@@ -990,12 +990,12 @@ Total run time: <measured seconds>
 
 **Consumes** SPEC, evidence, `docs/AI_MISTAKES.md`. **Produces** the documents L02 and L03 refer to.
 
-- [ ] Write README.md: what it is; one-command start; tests; load script; safe clean-up and what `docker compose down -v` deletes; endpoints with two examples; assumptions and limits (SPEC §11); why polling was chosen; what was skipped and why; what would come next. Link to SPEC.md and evidence instead of repeating them.
-- [ ] Add a section titled exactly `Where the AI was wrong`, built from `docs/AI_MISTAKES.md`: the mistake, how it was found, the fix, and the test or commit that shows it.
-- [ ] Write DESIGN.md with four topics: how double booking is prevented and why this way; what breaks first with 50,000 seats and 200,000 people, marked as reasoning and not measurement; what to monitor and alert on; one rejected approach. At most two printed pages (about 900 words). Check the printed length.
-- [ ] Fill REQUIREMENTS.md with the real files, tests, evidence and status of each rule. Use `verified` only as the legend defines it.
-- [ ] Follow the README from a fresh clone, copying each command. Expected: every command does what the README says.
-- [ ] Commit: `docs: add README, design summary and updated requirements matrix`
+- [x] Write README.md: what it is; one-command start; tests; load script; safe clean-up and what `docker compose down -v` deletes; endpoints with two examples; assumptions and limits (SPEC §11); why polling was chosen; what was skipped and why; what would come next. Link to SPEC.md and evidence instead of repeating them.
+- [x] Add a section titled exactly `Where the AI was wrong`, built from `docs/AI_MISTAKES.md`: the mistake, how it was found, the fix, and the test or commit that shows it.
+- [x] Write DESIGN.md with four topics: how double booking is prevented and why this way; what breaks first with 50,000 seats and 200,000 people, marked as reasoning and not measurement; what to monitor and alert on; one rejected approach. At most two printed pages (about 900 words). Check the printed length.
+- [x] Fill REQUIREMENTS.md with the real files, tests, evidence and status of each rule. Use `verified` only as the legend defines it.
+- [x] Follow the README from a fresh clone, copying each command. Expected: every command does what the README says.
+- [x] Commit: `docs: add README, design summary and updated requirements matrix`
 
 ### L02: Evidence and AI session export
 
