@@ -57,8 +57,10 @@ export function WaitlistPanel({ entries, busy, onJoin, onLeave }: Props) {
         <ul className="waitlist-entries">
           {entries.map((entry) => (
             <li key={entry.entryId}>
+              {/* Each part is isolated, so the letter and the digit never join into one left-to-right run. */}
               <span>
-                {tf('sectionLabel', { section: entry.section })} · {plural('seatCount', entry.count)}
+                <bdi>{tf('sectionLabel', { section: entry.section })}</bdi> ·{' '}
+                <bdi>{plural('seatCount', entry.count)}</bdi>
               </span>
               {entry.status === 'waiting' ? (
                 <>

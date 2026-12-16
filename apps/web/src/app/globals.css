@@ -278,7 +278,9 @@ button.link {
 .section h3 {
   font-size: 1rem;
   margin-bottom: 0.5rem;
-  text-align: start;
+  /* The map is left to right in every language and scrolls from its left edge, so the heading stays at that
+     edge; the text inside keeps its own direction. */
+  text-align: left;
 }
 
 .seat-row {

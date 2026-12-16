@@ -137,3 +137,79 @@ test('the page works with the keyboard only', async ({ page, userName }) => {
   await page.keyboard.press('Space');
   await expect(page.getByTestId('bookings')).toContainText('A-1-1, A-1-2');
 });
+
+/** Left edge of the first occurrence of `needle` in the text of `root`, as drawn on screen. */
+async function drawnX(root: Locator, needle: string, edge: 'left' | 'right' = 'left'): Promise<number> {
+  return root.evaluate(
+    (element, args) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = (node.textContent ?? '').indexOf(args.needle);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + args.needle.length);
+        const box = range.getBoundingClientRect();
+        return args.edge === 'left' ? box.left : box.right;
+      }
+      throw new Error(`not drawn: ${args.needle}`);
+    },
+    { needle, edge },
+  );
+}
+
+test('a waitlist entry of 3 seats reads section first, then the count', async ({ page, userName }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, userName);
+  await toArabic(page);
+  await page.getByLabel(ar.waitlistSection, { exact: true }).selectOption('B');
+  await page.getByLabel(ar.waitlistSeatsWanted).selectOption('3');
+  await page.getByRole('button', { name: ar.waitlistJoin }).click();
+  const entry = page.getByTestId('waitlist').locator('li');
+  await expect(entry).toContainText('القسم B');
+  // Right to left: the word "section" and its letter come first (right), the number of seats after them (left).
+  const letter = await drawnX(entry, 'B');
+  const digit = await drawnX(entry, '3');
+  expect(letter, 'the letter is drawn to the right of the count').toBeGreaterThan(digit);
+});
+
+test('every section heading is in view when the map opens on a phone', async ({ page, userName }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, userName);
+  await toArabic(page);
+  const map = page.getByTestId('seat-map');
+  await expect(map).toBeVisible();
+  const mapBox = (await map.boundingBox())!;
+  expect(await map.evaluate((element) => element.scrollLeft)).toBe(0);
+  for (const section of ['A', 'B', 'C', 'D', 'E']) {
+    const heading = page.locator(`#section-${section}`);
+    const left = await drawnX(heading, 'القسم', 'left');
+    const right = await drawnX(heading, section, 'right');
+    expect(left, `heading ${section} starts inside the map`).toBeGreaterThanOrEqual(mapBox.x);
+    expect(right, `heading ${section} ends inside the map`).toBeLessThanOrEqual(mapBox.x + mapBox.width);
+  }
+});
+
+test('the list of taken seats follows the words that introduce it', async ({ page, userName }) => {
+  await page.route('**/api/events/*/holds', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { code: 'SEAT_UNAVAILABLE', message: 'taken', unavailable: ['B-4-7', 'B-4-8'] },
+          }),
+        })
+      : route.fallback(),
+  );
+  await signIn(page, userName);
+  await toArabic(page);
+  await seatButton(page, 'B-4-7', 'متاح').click();
+  await page.getByRole('button', { name: ar.holdButton }).click();
+  const alert = page.getByTestId('error').getByRole('alert');
+  await expect(alert).toContainText('B-4-7, B-4-8');
+  // Right to left: "not available" is drawn to the right of the ids it introduces.
+  const word = await drawnX(alert, 'غير', 'right');
+  const ids = await drawnX(alert, 'B-4-7', 'right');
+  expect(word).toBeGreaterThan(ids);
+});
