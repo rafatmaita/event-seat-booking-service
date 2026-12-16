@@ -10,6 +10,7 @@ import type {
   Section,
   WaitlistEntryDto,
 } from '@booking/contracts';
+import type { ServerClock } from './server-clock';
 import { encodeUserId } from './user-name';
 
 /** The single event this page sells (SPEC section 9). */
@@ -25,6 +26,10 @@ interface CallOptions {
   /** Idempotency-Key: one per user action, reused only to retry that action. */
   key?: string;
 }
+
+/** A change that has not been answered by now counts as a network failure; the server may still have done it. */
+const CHANGE_TIMEOUT_MS = 20_000;
+const giveUpAfter = () => AbortSignal.timeout(CHANGE_TIMEOUT_MS);
 
 const isErrorCode = (value: unknown): value is ErrorCode => ERROR_CODES.some((code) => code === value);
 
@@ -50,7 +55,7 @@ async function failure(response: Response): Promise<ApiResult<never>> {
 }
 
 /** One method per endpoint. Every call is for one user; a new name means a new client. */
-export function createApi(userName: string) {
+export function createApi(userName: string, clock?: ServerClock) {
   const userId = encodeUserId(userName);
 
   async function call<T>(method: string, path: string, options: CallOptions = {}): Promise<ApiResult<T>> {
@@ -65,6 +70,7 @@ export function createApi(userName: string) {
         cache: 'no-store',
         signal: options.signal,
       });
+      clock?.observe(response.headers.get('date'), Date.now());
       if (!response.ok) return await failure(response);
       if (response.status === 204) return { ok: true, value: undefined as T };
       return { ok: true, value: (await response.json()) as T };
@@ -81,9 +87,10 @@ export function createApi(userName: string) {
     seats: (signal?: AbortSignal) => call<SeatDto[]>('GET', `/events/${EVENT_ID}/seats`, { signal }),
     me: (signal?: AbortSignal) => call<MeResponse>('GET', '/me', { signal }),
     hold: (seatIds: string[], key: string) =>
-      call<HoldResponse>('POST', `/events/${EVENT_ID}/holds`, { body: { seatIds }, key }),
-    confirm: (holdId: string, key: string) => call<ConfirmResponse>('POST', `/holds/${holdId}/confirm`, { key }),
-    cancelHold: (holdId: string) => call<void>('DELETE', `/holds/${holdId}`),
+      call<HoldResponse>('POST', `/events/${EVENT_ID}/holds`, { body: { seatIds }, key, signal: giveUpAfter() }),
+    confirm: (holdId: string, key: string) =>
+      call<ConfirmResponse>('POST', `/holds/${holdId}/confirm`, { key, signal: giveUpAfter() }),
+    cancelHold: (holdId: string) => call<void>('DELETE', `/holds/${holdId}`, { signal: giveUpAfter() }),
     joinWaitlist: (section: Section, count: number) =>
       call<WaitlistEntryDto>('POST', `/events/${EVENT_ID}/waitlist`, { body: { section, count } }),
     leaveWaitlist: (entryId: string) => call<void>('DELETE', `/waitlist/${entryId}`),
