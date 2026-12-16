@@ -1,7 +1,10 @@
-# Fresh clone check (K01)
-# What this is: the saved, unedited output of `bash scripts/verify-clean-clone.sh` run on the committed repository at
-# the commit named on the first line. Host names and local paths are removed by the script itself (it replaces the
-# home and temporary folders), and nothing was edited afterwards. Times are UTC (the Z suffix). Host: macOS arm64.
+# Fresh clone check (K01, repeated in K04 on the final code)
+# What this is: the saved output of `bash scripts/verify-clean-clone.sh` run on the committed repository at the commit
+# named on the first line, exit code 0. Host names and local paths are removed by the script itself (it replaces the home
+# and temporary folders), and nothing was edited afterwards. Only this header was added.
+# Time zones: the lines that start with a date (2026-12-16T...Z) are UTC. Vitest's own "Start at" line inside the
+# `npm test` output is the host's LOCAL time, UTC+03:00, so it is 3 hours ahead of the Z lines (10:31:36 there is 07:31:36Z).
+# Host: macOS arm64.
 #
 # What was and was not cached:
 #  - The project images (app and web) were built with `docker compose build --no-cache` under image names of their own
@@ -9,28 +12,33 @@
 #    development images were neither used nor changed. The build ran the pnpm install and the web build again.
 #  - The base images (node, postgres, redis, rabbitmq, nginx) were already on the machine and were not pulled again.
 #    The pnpm download store of the host was used by `pnpm install --frozen-lockfile` in the clone ("100% reused").
-#  - The clone has no .env file; the script stops if it finds one.
+#  - The clone has no .env file; the script stops if it finds one. It also unsets, in its own shell, every variable that
+#    compose.yaml reads, so the built-in defaults are what was tested. The database was new, so the migration ran on an
+#    empty database with the pnpm override for `effect` (3.22.1) in place.
 #
 # Also checked (not in the output below):
 #  - With the development stack running, the script refuses: it names the busy ports 8080 3000 15432 16379 15673,
-#    says how to stop the stack, and exits with code 3 without touching anything.
+#    says how to stop the stack, and exits with code 3 without touching anything. Without `lsof` on the PATH it exits with
+#    code 2 and a message. Both were run for this version of the script.
 #  - The development volumes were not touched. Before `docker compose stop` and after `docker compose up -d --wait`
-#    the development database gave the same numbers: 14 events, 7000 seats, 6500 booked seats, 2693 bookings,
-#    2693 holds, 2693 outbox rows; the volume's creation time was the same. Afterwards no container, image or
-#    volume of the clone's project was left.
+#    the development database gave the same numbers: 9 events, 4500 seats, 3500 booked seats, 1422 bookings,
+#    1422 holds, 1422 outbox rows; the volume's creation time (2026-12-16T06:39:34Z) was the same. Afterwards no container,
+#    image or volume of the clone's project was left (0 containers and 0 volumes with its Compose label, no image tag).
+#  - NOT exercised by this run: the script's new failure branches (diagnosis after a failed `up`, the report of a leftover
+#    container or volume, the cleanup after a failed build). They were only syntax-checked (`bash -n`).
 #
-2026-12-16T06:33:52Z cloned commit 8e7bd13 into a new temporary directory
-2026-12-16T06:33:52Z building the project images without cache
-2026-12-16T06:34:22Z docker compose up -d --wait (no .env file)
-2026-12-16T06:34:47Z health ok, instance ids: api-2 api-1
-2026-12-16T06:34:47Z free seats 500, web page 200, two workers healthy
-2026-12-16T06:34:47Z booking one seat
-2026-12-16T06:34:48Z booked seat A-1-1: 1 booking
-2026-12-16T06:34:48Z docker compose down, then up again, keeping the volumes
-2026-12-16T06:35:14Z after the restart the booking is still there
-2026-12-16T06:35:14Z health ok, instance ids: api-2 api-1
-2026-12-16T06:35:14Z free seats 499, web page 200, two workers healthy
-2026-12-16T06:35:14Z pnpm install --frozen-lockfile
+2026-12-16T07:30:08Z cloned commit 46e7d65 into a new temporary directory
+2026-12-16T07:30:08Z building the project images without cache
+2026-12-16T07:30:40Z docker compose up -d --wait (no .env file)
+2026-12-16T07:31:05Z health ok, instance ids: api-2 api-1
+2026-12-16T07:31:05Z free seats 500, web page 200, two workers healthy
+2026-12-16T07:31:05Z booking one seat
+2026-12-16T07:31:05Z booked seat A-1-1: 1 booking
+2026-12-16T07:31:05Z docker compose down, then up again, keeping the volumes
+2026-12-16T07:31:31Z after the restart the booking is still there
+2026-12-16T07:31:31Z health ok, instance ids: api-2 api-1
+2026-12-16T07:31:32Z free seats 499, web page 200, two workers healthy
+2026-12-16T07:31:32Z pnpm install --frozen-lockfile
 Progress: resolved 1, reused 0, downloaded 0, added 0
 Packages are cloned from the content-addressable store to the virtual store.
   Content-addressable store is at: ~/Library/pnpm/store/v11
@@ -45,7 +53,7 @@ Packages: +436 (100% reused)
 · Lockfile is up to date, resolution step is skipped
 
 Done in 1.1s using pnpm v12.29.0
-2026-12-16T06:35:16Z npm test
+2026-12-16T07:31:33Z npm test
 
 > event-seat-booking-service@0.0.0 test
 > npm run build && vitest run --project unit --project core --project integration --passWithNoTests
@@ -62,40 +70,39 @@ Loaded Prisma config from prisma.config.ts.
 
 Prisma schema loaded from prisma/schema.prisma.
 
-✔ Generated Prisma Client (7.10.1) to ./src/generated in 21ms
+✔ Generated Prisma Client (7.10.1) to ./src/generated in 22ms
 
 
  RUN  v5.1.2 <tmp>/clone
 
 
  Test Files  55 passed (55)
-      Tests  380 passed (380)
-   Start at  09:35:19
-   Duration  85.98s (tests 97%, transform 1%, import 1%)
+      Tests  388 passed (388)
+   Start at  10:31:36
+   Duration  86.26s (tests 97%, transform 1%, import 1%)
 
-2026-12-16T06:36:45Z npm run load
+2026-12-16T07:33:02Z npm run load
 
 > event-seat-booking-service@0.0.0 load
 > node tests/load/run.ts
 
-Seed: 1859393837
-Event: load-6b9b5a36-7f1a-408b-8f95-11094cf51ba4
+Seed: 592344634
+Event: load-b4bceeef-48b0-4cc1-a885-7d122b48155c
 Gateway: http://localhost:8080
-Users who found no free seat and sent no hold: 776
-Latency seats: n=1000 p50=5 ms p95=7 ms max=23 ms
-Latency hold: n=224 p50=3 ms p95=11 ms max=26 ms
-Latency confirm: n=213 p50=4 ms p95=11 ms max=28 ms
+Users who found no free seat and sent no hold: 781
+Latency seats: n=1000 p50=5 ms p95=7 ms max=20 ms
+Latency hold: n=219 p50=3 ms p95=12 ms max=21 ms
+Latency confirm: n=211 p50=3 ms p95=13 ms max=22 ms
 Simulated users: 1000
 User start window: 10.0 s
-Total HTTP requests: 1437
-Successful holds: 213
-Successful confirmations: 213
+Total HTTP requests: 1430
+Successful holds: 211
+Successful confirmations: 211
 Seats booked: 500
 Double bookings found: 0
-Failed requests by error code: SEAT_UNAVAILABLE=11
-HTTP status distribution: 200=1213, 201=213, 409=11
-p95 response time: 8 ms
+Failed requests by error code: SEAT_UNAVAILABLE=8
+HTTP status distribution: 200=1211, 201=211, 409=8
+p95 response time: 7 ms
 Total run time: 10.0 s
-2026-12-16T06:36:55Z cleanup: removing Compose project seatbooking-clean-clone with its volumes, its two images and the temporary clone
-2026-12-16T06:36:59Z OK
-exit=0
+2026-12-16T07:33:13Z cleanup: removing Compose project seatbooking-clean-clone with its volumes, its two images and the temporary clone
+2026-12-16T07:33:17Z OK

@@ -973,7 +973,7 @@ Total run time: <measured seconds>
 - [x] The focus fallback does not scroll after a mouse or a touch; a lost confirm clears only its own network message; the buttons of a hold that replaced another one wait for the settle time also in the gap after the click; a Leave that turns out to be an offer follows the one focus rule; two comments corrected or merged (`tests/e2e/closing-fixes.spec.ts`).
 - [x] `docs/INFRASTRUCTURE.md` and `.env.example` name `APP_IMAGE` and `WEB_IMAGE` (`tests/unit/compose-startup.test.ts`); `evidence/review.md` records the audit result and who answered the control-character request.
 - [x] Full checks on the final code: typecheck, lint, format check, `npm test`, `npm run test:e2e`, `npm run test:resilience`.
-- [ ] Commit, stop the development stack, run `bash scripts/verify-clean-clone.sh`, save its output as `evidence/clean-clone.txt`, start the stack again and commit the evidence.
+- [x] Commit, stop the development stack, run `bash scripts/verify-clean-clone.sh`, save its output as `evidence/clean-clone.txt`, start the stack again and commit the evidence.
 - [x] Commit: `fix: close the minor points of the last reviews`
 
 ---
