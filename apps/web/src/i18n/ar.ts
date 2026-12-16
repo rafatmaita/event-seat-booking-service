@@ -1,4 +1,4 @@
-import type { Messages } from './messages-type.js';
+import type { Messages, Plurals } from './messages-type.js';
 
 export const ar: Messages = {
   pageTitle: 'حجز المقاعد',
@@ -30,7 +30,7 @@ export const ar: Messages = {
   selectionLimit: 'يمكنك تحديد {max} مقاعد على الأكثر',
   selectionClear: 'مسح الاختيار',
   yourHold: 'أنت تحجز مؤقتًا {seats}',
-  freeSeats: '{count} من {total} مقعدًا متاحًا',
+  freeSeats: 'المقاعد المتاحة: {count} من {total}',
   holdButton: 'احجز المقاعد',
   holdBusy: 'جارٍ الحجز…',
   holdHeading: 'مقاعدك المحجوزة',
@@ -45,9 +45,21 @@ export const ar: Messages = {
   noticeCancelled: 'تم إلغاء الحجز المؤقت. المقاعد متاحة من جديد.',
   bookingsHeading: 'حجوزاتك',
   bookingsEmpty: 'لا توجد حجوزات بعد.',
+  waitlistHeading: 'قائمة الانتظار',
+  waitlistIntro: 'القسم مكتمل؟ انضم إلى قائمة الانتظار. عند تحرير مقاعد يحصل عليها أول المنتظرين.',
+  waitlistSection: 'القسم',
+  waitlistSeatsWanted: 'عدد المقاعد',
+  waitlistJoin: 'انضم إلى قائمة الانتظار',
+  waitlistJoining: 'جارٍ الانضمام…',
+  waitlistEmpty: 'لست في أي قائمة انتظار.',
+  waitlistPosition: 'الترتيب',
+  waitlistLeave: 'مغادرة قائمة الانتظار',
+  waitlistOffered: 'وصلك عرض. أكّد المقاعد المحجوزة لك أعلاه.',
+  offerTimeLeft: 'أكّد خلال',
+  offerHint: 'إن لم تؤكد في الوقت المحدد، تنتقل المقاعد إلى التالي في القائمة.',
+  languageLabel: 'اللغة',
+  switchTo: 'English',
   errorSeats: 'غير متاحة: {seats}.',
-  errorWait: 'حاول مجددًا بعد {seconds} ثانية.',
-  errorWaitSpoken: 'حاول مجددًا بعد {seconds} ثانية.',
   error_INVALID_REQUEST: 'الطلب غير صالح. أعد تحميل الصفحة وحاول مجددًا.',
   error_EVENT_NOT_FOUND: 'هذه الفعالية لم تعد موجودة.',
   error_HOLD_NOT_FOUND: 'لم يتم العثور على هذا الحجز المؤقت. ربما انتهت مدته.',
@@ -63,4 +75,29 @@ export const ar: Messages = {
   error_INTERNAL_ERROR: 'حدث خطأ من جانبنا. حاول مجددًا.',
   error_SERVICE_UNAVAILABLE: 'الخدمة مشغولة أو غير متاحة. حاول بعد قليل.',
   error_NETWORK: 'لا توجد استجابة من الخادم. تحقق من اتصالك وحاول مجددًا.',
+};
+
+export const arPlurals: Plurals = {
+  seatCount: {
+    zero: 'لا مقاعد',
+    one: 'مقعد واحد',
+    two: 'مقعدان',
+    few: '{count} مقاعد',
+    many: '{count} مقعدًا',
+    other: '{count} مقعد',
+  },
+  retryIn: {
+    one: 'حاول مجددًا بعد ثانية واحدة.',
+    two: 'حاول مجددًا بعد ثانيتين.',
+    few: 'حاول مجددًا بعد {count} ثوانٍ.',
+    many: 'حاول مجددًا بعد {count} ثانية.',
+    other: 'حاول مجددًا بعد {count} ثانية.',
+  },
+  offerReady: {
+    one: 'تم حجز مقعد لك من قائمة الانتظار: {seats}.',
+    two: 'تم حجز مقعدين لك من قائمة الانتظار: {seats}.',
+    few: 'تم حجز {count} مقاعد لك من قائمة الانتظار: {seats}.',
+    many: 'تم حجز {count} مقعدًا لك من قائمة الانتظار: {seats}.',
+    other: 'تم حجز {count} مقعد لك من قائمة الانتظار: {seats}.',
+  },
 };

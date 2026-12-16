@@ -15,10 +15,12 @@ export interface ShownError {
  * down are drawn outside the alert and hidden from screen readers, so nothing is announced every second.
  */
 export function ErrorMessage({ error, waitSeconds }: { error: ShownError; waitSeconds: number }) {
-  const { t, tf } = useI18n();
+  const { t, tf, plural } = useI18n();
   const [spokenSeconds] = useState(waitSeconds);
   const waiting = error.code === 'RATE_LIMITED';
-  const [before = '', after = ''] = t.errorWait.split('{seconds}');
+  // The ticking number sits in its own element; a form such as "one second" has no number to put there.
+  const waitText = plural('retryIn', waitSeconds, { count: '{count}' });
+  const [before = '', after = ''] = waitText.split('{count}');
   return (
     <div className="notice notice-error" data-testid="error">
       <div role="alert">
@@ -30,13 +32,19 @@ export function ErrorMessage({ error, waitSeconds }: { error: ShownError; waitSe
             <bdi dir="ltr">{tf('errorSeats', { seats: error.unavailable.join(', ') })}</bdi>
           </>
         )}
-        {waiting && <span className="visually-hidden"> {tf('errorWaitSpoken', { seconds: spokenSeconds })}</span>}
+        {waiting && <span className="visually-hidden"> {plural('retryIn', spokenSeconds)}</span>}
       </div>
       {waiting && waitSeconds > 0 && (
         <p aria-hidden="true">
-          {before}
-          <span data-testid="wait-seconds">{waitSeconds}</span>
-          {after}
+          {waitText.includes('{count}') ? (
+            <>
+              {before}
+              <span data-testid="wait-seconds">{waitSeconds}</span>
+              {after}
+            </>
+          ) : (
+            <span data-testid="wait-seconds">{waitText}</span>
+          )}
         </p>
       )}
     </div>

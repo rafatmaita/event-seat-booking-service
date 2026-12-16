@@ -1,6 +1,6 @@
 'use client';
 
-import type { ActiveHoldDto, EventResponse, MeResponse, SeatDto } from '@booking/contracts';
+import type { ActiveHoldDto, EventResponse, MeResponse, SeatDto, Section } from '@booking/contracts';
 import { MAX_SEATS_PER_HOLD } from '@booking/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n/context';
@@ -15,7 +15,10 @@ import { useSecondsLeft } from './countdown';
 import { ErrorMessage, type ShownError } from './error-message';
 import { HoldPanel } from './hold-panel';
 import { EventHeader } from './event-header';
+import { OfferNotice } from './offer-notice';
+import { SeatList } from './seat-list';
 import { Legend, SeatMap } from './seat-map';
+import { WaitlistPanel } from './waitlist-panel';
 
 /** Failures in a row before the page says it is offline: one lost request is not an outage. */
 const OFFLINE_AFTER_FAILURES = 2;
@@ -204,6 +207,18 @@ export function Board({ name }: { name: string }) {
       },
     );
 
+  const joinWaitlist = (section: Section, count: number) =>
+    change(
+      () => api.joinWaitlist(section, count),
+      () => undefined, // the entry appears with the next answer of /me, which `change` asks for
+    );
+
+  const leaveWaitlist = (entryId: string) =>
+    change(
+      () => api.leaveWaitlist(entryId),
+      () => undefined,
+    );
+
   // Stable, because the panel runs it from an effect. At zero the panel only disables Confirm; the server decides, and
   // the hold leaves the screen when /me stops returning it.
   const holdReachedZero = useCallback(() => {
@@ -222,6 +237,7 @@ export function Board({ name }: { name: string }) {
         {notice && tf(notice, { seats: noticeSeats })}
       </div>
       {error && (error.code !== 'RATE_LIMITED' || waiting) && <ErrorMessage error={error} waitSeconds={waitSeconds} />}
+      <OfferNotice hold={activeHold?.fromWaitlist ? activeHold : null} now={clock.nowMs} />
       {activeHold && (
         <HoldPanel
           hold={activeHold}
@@ -240,7 +256,7 @@ export function Board({ name }: { name: string }) {
           <p>
             <strong>{tf('selectionCount', { count: selected.size, max: MAX_SEATS_PER_HOLD })}</strong>
             {': '}
-            <bdi dir="ltr">{[...selected].join(', ')}</bdi>{' '}
+            <SeatList ids={[...selected]} />{' '}
             <button type="button" className="link" onClick={clear}>
               {t.selectionClear}
             </button>
@@ -259,6 +275,7 @@ export function Board({ name }: { name: string }) {
         </p>
         {activeHold && <p className="muted">{t.holdAlready}</p>}
       </section>
+      <WaitlistPanel entries={me?.waitlist ?? []} busy={busy} onJoin={joinWaitlist} onLeave={leaveWaitlist} />
       <Legend />
       {seats ? (
         <SeatMap seats={seats} selected={selected} onToggle={toggle} />

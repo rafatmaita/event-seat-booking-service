@@ -1,3 +1,5 @@
+import type { Plurals } from './messages-type.js';
+
 export const en = {
   pageTitle: 'Seat booking',
   nameHeading: 'Who is booking?',
@@ -43,9 +45,21 @@ export const en = {
   noticeCancelled: 'Hold cancelled. The seats are free again.',
   bookingsHeading: 'Your bookings',
   bookingsEmpty: 'No bookings yet.',
+  waitlistHeading: 'Waitlist',
+  waitlistIntro: 'A section full? Join the line. When seats are released, the first people in line get them.',
+  waitlistSection: 'Section',
+  waitlistSeatsWanted: 'Seats wanted',
+  waitlistJoin: 'Join waitlist',
+  waitlistJoining: 'Joining…',
+  waitlistEmpty: 'Not on any waitlist.',
+  waitlistPosition: 'Position',
+  waitlistLeave: 'Leave waitlist',
+  waitlistOffered: 'An offer is waiting. Confirm your held seats above.',
+  offerTimeLeft: 'Confirm within',
+  offerHint: 'If you do not confirm in time, the seats go to the next person in line.',
+  languageLabel: 'Language',
+  switchTo: 'العربية',
   errorSeats: 'Not available: {seats}.',
-  errorWait: 'Try again in {seconds} s.',
-  errorWaitSpoken: 'Try again in {seconds} seconds.',
   error_INVALID_REQUEST: 'The request was not valid. Reload the page and try again.',
   error_EVENT_NOT_FOUND: 'This event no longer exists.',
   error_HOLD_NOT_FOUND: 'This hold was not found. It may have expired.',
@@ -62,3 +76,12 @@ export const en = {
   error_SERVICE_UNAVAILABLE: 'The service is busy or unavailable. Try again in a moment.',
   error_NETWORK: 'No answer from the server. Check your connection and try again.',
 } as const;
+
+export const enPlurals: Plurals = {
+  seatCount: { one: '{count} seat', other: '{count} seats' },
+  retryIn: { one: 'Try again in {count} second.', other: 'Try again in {count} seconds.' },
+  offerReady: {
+    one: 'A seat from the waitlist is held for you: {seats}.',
+    other: 'Seats from the waitlist are held for you: {seats}.',
+  },
+};
