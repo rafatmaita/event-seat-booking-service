@@ -1,0 +1,9 @@
+{
+  "allow": ["github.com/example-owner/example-repo"],
+  "rules": [
+    { "kind": "owner name", "pattern": "\\b(?:jane|doe)\\b", "flags": "i" },
+    { "kind": "owner name", "pattern": "ج[يى]ن|جاين", "flags": "" },
+    { "kind": "salary", "pattern": "\\b1,?234\\s*(?:EUR|euro)\\b", "flags": "i" },
+    { "kind": "other container", "pattern": "\\bsomedb[\\w.-]*", "flags": "i" }
+  ]
+}

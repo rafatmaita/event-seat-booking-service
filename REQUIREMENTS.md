@@ -4,7 +4,7 @@ Every requirement, where it is specified, which test or check shows it, and wher
 
 - **tested**: the check ran against the real stack (or, for unit tests, on its own) and gave the expected result. The output is in [evidence/](evidence/), listed at the end of this file. Where the proving-test column names something that is *not* tested, that part is a known gap.
 - **skipped**: left out on purpose; the reason is in the row.
-- **planned**: not done by the end of L01. These are the submission steps (L02, L03) and a runbook that was not written.
+- **planned**: not done by the end of L01. These are the submission steps (L03) and a runbook that was not written.
 - **verified** is **not used**. It means tested and reviewed by someone other than the author. The reviews of this project were made by AI readers ([evidence/review.md](evidence/review.md)); no person has reviewed the code, so no row claims `verified`.
 
 A run of a test file is not a proof that the rule holds in every case. The "proving test" column says which case the test covers.
@@ -115,7 +115,7 @@ Test links use short names: files in [tests/integration/](tests/integration/), [
 | ID | Requirement | Source | Priority | Where specified | Proving test or check | Status |
 |---|---|---|---|---|---|---|
 | SUB1 | Public GitHub repository with real commit history, committed as work proceeds | E§8 | Required | [TASKS.md](TASKS.md) | Commit history; the owner publishes (L03). Not done by this task | planned |
-| SUB2 | The AI coding session, as an exported log or transcript, in the repository or by link | E§8 | Required | TASKS.md | Session export is task L02 | planned |
+| SUB2 | The AI coding session, as an exported log or transcript, in the repository or by link | E§8 | Required | TASKS.md | [docs/ai-session/](docs/ai-session/README.md), made by `scripts/export-ai-session.ts`; redaction tested in `tests/unit/redact.test.ts` and `tests/unit/export-ai-session.test.ts`; searched for private data (L02) | tested |
 | SUB3 | Application form's last page: repository link, AI session link, load script output | E§8 | Required | TASKS.md | Owner only (L03) | planned |
 | SUB4 | The 15-item completion checklist is ticked only where evidence exists | B§15 | Owner | This file | Each item maps to rows above: seed S7; keys R9 and T5; no double hold R1 and T1; confirm vs expiry R5 and T2; workers R10 and S5; waitlist R7 and T3; rate limit R8 and T4; migrations S2; live map UI3 and UI4; timezone and Arabic UI2 and UI9; compose S3 to S5; integration tests T1 to T5; load L1 and L2; DESIGN DOC1; AI session SUB2 and DOC3. The list is drafted in L03; its items are ticked only where the evidence exists | planned |
 
