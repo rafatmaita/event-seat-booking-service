@@ -95,8 +95,12 @@ export function createApi(userName: string, clock?: ServerClock) {
     cancelHold: (holdId: string, signal: AbortSignal) =>
       call<void>('DELETE', `/holds/${holdId}`, { signal: limited(signal) }),
     joinWaitlist: (section: Section, count: number, signal: AbortSignal) =>
-      call<WaitlistEntryDto>('POST', `/events/${EVENT_ID}/waitlist`, { body: { section, count }, signal }),
-    leaveWaitlist: (entryId: string, signal: AbortSignal) => call<void>('DELETE', `/waitlist/${entryId}`, { signal }),
+      call<WaitlistEntryDto>('POST', `/events/${EVENT_ID}/waitlist`, {
+        body: { section, count },
+        signal: limited(signal),
+      }),
+    leaveWaitlist: (entryId: string, signal: AbortSignal) =>
+      call<void>('DELETE', `/waitlist/${entryId}`, { signal: limited(signal) }),
   };
 }
 

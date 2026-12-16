@@ -54,3 +54,19 @@ export function ErrorMessage({ error, waitSeconds }: { error: ShownError; waitSe
     </div>
   );
 }
+
+/**
+ * A short copy of the answer for the sticky selection panel on a phone, where the real message above the map can be
+ * off screen. Hidden from screen readers: the alert has announced it already.
+ */
+export function ErrorEcho({ error, waitSeconds }: { error: ShownError | null; waitSeconds: number }) {
+  const { t, plural } = useI18n();
+  const code = error?.code ?? (waitSeconds > 0 ? 'RATE_LIMITED' : null);
+  if (code === null) return null;
+  return (
+    <p className="hold-answer" data-testid="hold-answer" aria-hidden="true">
+      {t[errorMessageKey(code)]}
+      {code === 'RATE_LIMITED' && waitSeconds > 0 && <> {plural('retryIn', waitSeconds)}</>}
+    </p>
+  );
+}

@@ -2,6 +2,8 @@
 
 import { MAX_SEATS_PER_HOLD } from '@booking/contracts';
 import { useI18n } from '../i18n/context';
+import { ErrorEcho } from './error-message';
+import type { ShownError } from './error-message';
 import { SeatList } from './seat-list';
 
 interface Props {
@@ -11,12 +13,25 @@ interface Props {
   blocked: boolean;
   holding: boolean;
   hasHold: boolean;
+  /** The last answer that went wrong and the wait of a 429, repeated here because the real message is off screen. */
+  error: ShownError | null;
+  waitSeconds: number;
   onClear: () => void;
   onHold: () => void;
 }
 
 /** On a phone this panel sticks to the bottom of the screen while a seat is selected, so Hold is always in reach. */
-export function SelectionPanel({ selected, limitReached, blocked, holding, hasHold, onClear, onHold }: Props) {
+export function SelectionPanel({
+  selected,
+  limitReached,
+  blocked,
+  holding,
+  hasHold,
+  error,
+  waitSeconds,
+  onClear,
+  onHold,
+}: Props) {
   const { t, tf } = useI18n();
   return (
     <section
@@ -38,6 +53,7 @@ export function SelectionPanel({ selected, limitReached, blocked, holding, hasHo
         </p>
       )}
       {limitReached && <p className="field-error">{tf('selectionLimit', { max: MAX_SEATS_PER_HOLD })}</p>}
+      {selected.size > 0 && <ErrorEcho error={error} waitSeconds={waitSeconds} />}
       <p>
         <button type="button" className="primary" disabled={selected.size === 0 || blocked} onClick={onHold}>
           {holding ? t.holdBusy : t.holdButton}

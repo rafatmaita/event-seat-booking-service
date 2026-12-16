@@ -68,6 +68,16 @@ button.primary {
   color: var(--card);
 }
 
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Only the sticky selection panel on a phone shows this copy of the answer. */
+.hold-answer {
+  display: none;
+}
+
 button.link {
   border: 0;
   background: none;
@@ -512,9 +522,22 @@ select {
     width: 100%;
   }
 
+  .selection-sticky .hold-answer {
+    margin: 0.3rem 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #9b1c1c;
+    display: block;
+  }
+
   /* A seat reached with the keyboard is scrolled to above the panel, not under it. */
   html:has(.selection-sticky) {
     scroll-padding-bottom: 12rem;
+  }
+
+  /* The padding is for seats. The panel's own controls always sit in that strip, so it must not scroll for them. */
+  .selection-sticky :is(button, a, select) {
+    scroll-margin-bottom: -12rem;
   }
 }
 

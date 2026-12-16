@@ -215,6 +215,54 @@ test.describe('the page on a phone', () => {
     }
   });
 
+  for (const [status, headers] of [
+    [409, {}],
+    [429, { 'retry-after': '30' }],
+  ] as const) {
+    test(`an answer of ${status} to Hold is on screen while the map is in view`, async ({ page, userName }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.route('**/api/events/*/holds', (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({
+              status,
+              headers,
+              contentType: 'application/json',
+              body: errorBody(status === 409 ? 'SEAT_UNAVAILABLE' : 'RATE_LIMITED'),
+            })
+          : route.fallback(),
+      );
+      await signIn(page, userName);
+      await seatButton(page, 'A-1-1', 'free').click();
+      await page.evaluate(() => window.scrollTo(0, 330));
+      await holdButton(page).click();
+      const echo = page.getByTestId('selection').getByTestId('hold-answer');
+      await expect(echo).toBeVisible();
+      await expect(echo).toBeInViewport();
+      if (status === 429) {
+        await expect(echo).toContainText(/\d/); // the live wait
+        // A disabled button must look disabled.
+        await expect(holdButton(page)).toBeDisabled();
+        const opacity = await holdButton(page).evaluate((element) => Number(getComputedStyle(element).opacity));
+        expect(opacity).toBeLessThan(1);
+      }
+    });
+  }
+
+  test('Tab from the map to Hold does not scroll the page', async ({ page, userName }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, userName);
+    await seatButton(page, 'A-1-1', 'free').click();
+    await page.evaluate(() => window.scrollTo(0, 330));
+    await page.locator('[data-seat="A-1-1"]').focus();
+    const before = await page.evaluate(() => window.scrollY);
+    for (let press = 0; press < 6; press++) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => window.scrollY)).toBe(before);
+      if (await holdButton(page).evaluate((element) => element === document.activeElement)) return;
+    }
+    throw new Error('Hold never took the focus');
+  });
+
   test('the last content is not covered at the end of the page', async ({ page, userName }) => {
     await signIn(page, userName);
     await seatButton(page, 'A-1-1', 'free').click();
@@ -359,6 +407,68 @@ test.describe('after Leave waitlist', () => {
     await expect(leave).toHaveCount(0);
     await expect(page.getByLabel('Section', { exact: true })).toBeFocused();
     expect((await me(userName)).body.waitlist).toEqual([]);
+  });
+
+  test('focus still moves when the answer to Leave comes later than the poll', async ({ page, userName, eventId }) => {
+    await joinWaitlist(eventId, userName, 'B', 1);
+    await joinWaitlist(eventId, userName, 'C', 1);
+    await page.route('**/api/waitlist/*', async (route) => {
+      if (route.request().method() !== 'DELETE') return route.fallback();
+      const response = await route.fetch(); // the server commits at once
+      await new Promise((resolve) => setTimeout(resolve, 1800)); // the answer comes after a poll
+      return route.fulfill({ response });
+    });
+    await signIn(page, userName);
+    const leave = page.getByRole('button', { name: /^Leave waitlist/ });
+    await expect(leave).toHaveCount(2);
+    await leave.first().click();
+    await expect(leave).toHaveCount(1);
+    await expect(leave.first()).toBeFocused({ timeout: 8_000 });
+  });
+
+  test('focus still moves when the answer to Leave is lost', async ({ page, userName, eventId }) => {
+    await joinWaitlist(eventId, userName, 'B', 1);
+    await joinWaitlist(eventId, userName, 'C', 1);
+    await page.route('**/api/waitlist/*', async (route) => {
+      if (route.request().method() !== 'DELETE') return route.fallback();
+      await route.fetch(); // the server commits, the answer never arrives
+      return route.abort('connectionreset');
+    });
+    await signIn(page, userName);
+    const leave = page.getByRole('button', { name: /^Leave waitlist/ });
+    await expect(leave).toHaveCount(2);
+    await leave.first().click();
+    await expect(leave).toHaveCount(1);
+    await expect(leave.first()).toBeFocused({ timeout: 8_000 });
+  });
+});
+
+test.describe('a request that never answers', () => {
+  test('a stalled join gives the network message and Confirm works again', async ({ page, userName, eventId }) => {
+    test.setTimeout(60_000);
+    await mustHold(eventId, userName, ['A-1-1']);
+    await page.route('**/api/events/*/waitlist', (route) =>
+      route.request().method() === 'POST' ? new Promise<void>(() => undefined) : route.fallback(),
+    );
+    await signIn(page, userName);
+    const confirm = page.getByRole('button', { name: 'Confirm booking' });
+    await joinButton(page).click();
+    await expect(confirm).toBeDisabled();
+    await expect(page.getByTestId('error')).toContainText('No answer from the server', { timeout: 30_000 });
+    await expect(confirm).toBeEnabled();
+  });
+
+  test('a stalled leave gives the network message and Confirm works again', async ({ page, userName, eventId }) => {
+    test.setTimeout(60_000);
+    await joinWaitlist(eventId, userName, 'B', 1);
+    await mustHold(eventId, userName, ['A-1-1']);
+    await page.route('**/api/waitlist/*', (route) =>
+      route.request().method() === 'DELETE' ? new Promise<void>(() => undefined) : route.fallback(),
+    );
+    await signIn(page, userName);
+    await page.getByRole('button', { name: /^Leave waitlist/ }).click();
+    await expect(page.getByTestId('error')).toContainText('No answer from the server', { timeout: 30_000 });
+    await expect(page.getByRole('button', { name: 'Confirm booking' })).toBeEnabled();
   });
 });
 

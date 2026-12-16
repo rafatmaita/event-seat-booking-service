@@ -16,6 +16,9 @@ interface Props {
   onLeave: (entryId: string) => Promise<boolean>;
 }
 
+/** How long a failed Leave may still turn out to have worked. */
+const STALE_AFTER_MS = 4000;
+
 const COUNTS = Array.from({ length: MAX_SEATS_PER_HOLD }, (_, index) => index + 1);
 
 export function WaitlistPanel({ entries, busy, joining, onJoin, onLeave }: Props) {
@@ -29,19 +32,24 @@ export function WaitlistPanel({ entries, busy, joining, onJoin, onLeave }: Props
   /** The entry being left and the place of its button: the entry leaves the page with the next answer of /me. */
   const leaving = useRef<{ entryId: string; index: number } | null>(null);
 
-  // The button that had the keyboard is gone: focus goes to the next entry's button, else to the form.
+  // The button that had the keyboard is gone: focus goes to the next entry's button, else to the form. While a change
+  // is on its way the buttons are disabled and cannot take focus, so this waits for it to end (hence `busy`).
   useEffect(() => {
     const gone = leaving.current;
-    if (!gone || entries.some((entry) => entry.entryId === gone.entryId)) return;
+    if (busy || !gone || entries.some((entry) => entry.entryId === gone.entryId)) return;
     leaving.current = null;
     const buttons = list.current?.querySelectorAll('button') ?? [];
     (buttons[Math.min(gone.index, buttons.length - 1)] ?? sectionSelect.current)?.focus();
-  }, [entries]);
+  }, [entries, busy]);
 
   async function leave(entryId: string, event: MouseEvent<HTMLButtonElement>) {
     const buttons = [...(list.current?.querySelectorAll('button') ?? [])];
     leaving.current = { entryId, index: buttons.indexOf(event.currentTarget) };
-    if (!(await onLeave(entryId))) leaving.current = null;
+    if (await onLeave(entryId)) return;
+    // A lost answer may still have been a success: the next poll can remove the entry. Keep the place for a few polls.
+    window.setTimeout(() => {
+      if (leaving.current?.entryId === entryId) leaving.current = null;
+    }, STALE_AFTER_MS);
   }
 
   function submit(event: FormEvent) {

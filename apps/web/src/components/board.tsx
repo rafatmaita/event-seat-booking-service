@@ -316,6 +316,8 @@ export function Board({ name }: { name: string }) {
           blocked={busy || activeHold !== null || waiting}
           holding={busyAction === 'hold'}
           hasHold={activeHold !== null}
+          error={error}
+          waitSeconds={waitSeconds}
           onClear={clear}
           onHold={() => void holdSelected()}
         />
