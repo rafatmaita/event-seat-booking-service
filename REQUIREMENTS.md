@@ -188,7 +188,7 @@ Most files state their command, date, machine and the code they ran on. Some lac
 | File | What it contains | Counts shown |
 |---|---|---|
 | [evidence/integration-tests.txt](evidence/integration-tests.txt) | `npm test --reporter=verbose` and `npm run test:e2e`, on the code of the review task (K02) | 55 files, 376 tests; 87 browser tests |
-| [evidence/clean-clone.txt](evidence/clean-clone.txt) | `scripts/verify-clean-clone.sh` on the final code (K04): fresh clone, start, 500 free seats, restart, `npm test`, load | 55 files, 388 tests; one load run with 0 double bookings |
+| [evidence/clean-clone.txt](evidence/clean-clone.txt) | `scripts/verify-clean-clone.sh` on the final code (K05): fresh clone, start, 500 free seats, restart, `npm test`, load | 55 files, 390 tests; one load run with 0 double bookings |
 | [evidence/readme-walkthrough.txt](evidence/readme-walkthrough.txt) | The README followed in a fresh clone (L01): start, curl examples, `npm test`, load, stop and start, `down`, `down -v` | 55 files, 388 tests; one load run with 0 double bookings |
 | [evidence/resilience-tests.txt](evidence/resilience-tests.txt) | `npm run test:resilience`: the first run (I02) and the K02 run in two batches | I02: 10 files, 21 tests. K02: 12 files, 23 tests (5 files with 9 tests, and 7 files with 14) |
 | [evidence/i01-resilience.txt](evidence/i01-resilience.txt) | The failure-window tests of I01 and what they do not show | |

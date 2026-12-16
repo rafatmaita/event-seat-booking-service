@@ -197,7 +197,7 @@ Everything here was produced by commands run on this repository. Most files name
 | File | What it shows |
 |---|---|
 | [evidence/integration-tests.txt](evidence/integration-tests.txt) | `npm test` on the code of the review task: 55 files, 376 tests; and the 87 browser tests of that run |
-| [evidence/clean-clone.txt](evidence/clean-clone.txt) | `scripts/verify-clean-clone.sh` on the final code: fresh clone, one command, 500 free seats, restart keeps data, `npm test` (55 files, 388 tests) and the load script |
+| [evidence/clean-clone.txt](evidence/clean-clone.txt) | `scripts/verify-clean-clone.sh` on the final code: fresh clone, one command, 500 free seats, restart keeps data, `npm test` (55 files, 390 tests) and the load script |
 | [evidence/readme-walkthrough.txt](evidence/readme-walkthrough.txt) | The commands of this README followed in a fresh clone: start, the two curl examples, `npm test` (55 files, 388 tests), the load script, stop, start, `down` and `down -v`; then `test:unit` before and after the build, `typecheck`, `lint` and `format:check` |
 | [evidence/resilience-tests.txt](evidence/resilience-tests.txt), [evidence/i01-resilience.txt](evidence/i01-resilience.txt) | Outage and crash tests, with the mutation checks |
 | [evidence/load-test-results.txt](evidence/load-test-results.txt) | Load runs, the samples taken during one, query plans, and the diagnosis of the slow runs |
