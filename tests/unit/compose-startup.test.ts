@@ -30,3 +30,15 @@ describe('compose connection URLs', () => {
     expect(example).toMatch(/^# AMQP_URL=/m);
   });
 });
+
+describe('compose image names', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  it.each(['APP_IMAGE', 'WEB_IMAGE'])(
+    '%s can be overridden and is documented where the other variables are',
+    (name) => {
+      expect(compose).toContain(`\${${name}:-`);
+      expect(read('../../.env.example')).toMatch(new RegExp(`^# ${name}=`, 'm'));
+      expect(read('../../docs/INFRASTRUCTURE.md')).toContain(`\`${name}\``);
+    },
+  );
+});

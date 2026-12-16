@@ -4,6 +4,8 @@ export interface RequestSample {
   status: number | null; // null: network error
   code: string | null;
   ms: number;
+  /** The answer had the success status but not the body it must have (no holdId, no bookingId, no seat list). */
+  malformed?: boolean;
 }
 export interface DatabaseCheck {
   seatsBooked: number;
@@ -25,6 +27,12 @@ export function percentile(values: readonly number[], p: number): number {
   const rank = Math.max(1, Math.ceil((p / 100) * sorted.length));
   return sorted[Math.min(rank, sorted.length) - 1] as number;
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+/** A seat map answer: a list in which every entry has a seat id and a status. */
+export const isSeatList = (body: unknown): boolean =>
+  Array.isArray(body) && body.every((s) => isRecord(s) && typeof s.seatId === 'string' && typeof s.status === 'string');
+export const hasString = (body: unknown, name: string): boolean => isRecord(body) && typeof body[name] === 'string';
 
 const isFailure = (sample: RequestSample) => sample.status === null || sample.status >= 400;
 
@@ -92,6 +100,11 @@ export function failures(run: LoadRun, check: DatabaseCheck, { newEvent = false 
     (s) => `${s.operation} ${s.status} ${s.code ?? 'NO_CODE'}`,
   );
   if (unexpected.size > 0) problems.push(`unexpected answers: ${breakdown(unexpected)}`);
+  const malformed = countBy(
+    run.samples.filter((s) => s.malformed),
+    (s) => `${s.operation} ${s.status}`,
+  );
+  if (malformed.size > 0) problems.push(`answers without the body they must have: ${breakdown(malformed)}`);
   if (check.doubleBookings > 0) problems.push(`${check.doubleBookings} double bookings`);
   for (const v of check.violations) problems.push(`invariant ${v.violation}: ${v.detail}`);
   if (check.confirmedWithoutBooking > 0)

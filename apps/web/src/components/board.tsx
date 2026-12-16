@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n/context';
 import { createApi, type ApiResult } from '../lib/api';
 import { createPoller, type Poller } from '../lib/polling';
-import { focusFirstUsable, focusIsLost } from '../lib/focus';
+import { focusFirstUsable, focusIsLost, trackInputKind } from '../lib/focus';
 import { createServerClock } from '../lib/server-clock';
 import { createUserAction } from '../lib/user-action';
 import type { Messages } from '../i18n/index';
@@ -89,6 +89,10 @@ export function Board({ name }: { name: string }) {
   /** Counts changes made by this user; an answer to a poll that began before a change is out of date. */
   const changes = useRef(0);
   const lastHold = useRef<ActiveHoldDto | null>(null);
+  /** The hold on screen, whether or not a poll has explained its arrival. */
+  const shownHoldId = useRef<string | null>(null);
+  /** The action whose failure is on screen, so that only its own answer can take the message away. */
+  const errorAction = useRef<Action | null>(null);
   /** The control inside the board that last had the keyboard; forgotten when the person points elsewhere. */
   const lastFocused = useRef<HTMLElement | null>(null);
   /** True while a click of this user is on its way: what the server will answer is not yet known. */
@@ -124,10 +128,9 @@ export function Board({ name }: { name: string }) {
         setSeats(seatsResult.value);
         const before = lastHold.current;
         const current = meResult.value.activeHold;
-        // While a click of ours is on its way the hold that vanished is remembered: its end is explained afterwards.
-        // While a click is on its way a hold that is remembered is not replaced by another one, nor forgotten: the first
-        // poll after the click explains its end, and starts the settle time of the new one. The same hold is renewed,
-        // because its end may have moved (the server's expiry is the one that counts).
+        // While a click of ours is on its way, a remembered hold is neither replaced by another one nor forgotten: the
+        // first poll after the click explains its end, and starts the settle time of the new one. The same hold is
+        // renewed, because its end may have moved (the server's expiry is the one that counts).
         lastHold.current = inFlight.current && before && current?.holdId !== before.holdId ? before : current;
         // The hold is gone, or another one has taken its place. Only the server's answer says why: a booking with its
         // seats means it was confirmed (here, in another tab, or with a lost answer); otherwise, close to its end, it
@@ -139,13 +142,14 @@ export function Board({ name }: { name: string }) {
             setNoticeSeats(booking.seatIds);
             setNotice('noticeConfirmed');
             // A confirm whose answers were all lost has said "no answer"; the server has now said it worked.
-            setError((shown) => (shown?.code === 'NETWORK' ? null : shown));
+            if (errorAction.current === 'confirm') setError((shown) => (shown?.code === 'NETWORK' ? null : shown));
           } else if (Date.parse(before.expiresAt) - clock.nowMs() < 2000) {
             setNotice('noticeExpired');
           }
           if (current) setSettlingHold(current.holdId);
         }
         setMe(meResult.value);
+        shownHoldId.current = current?.holdId ?? null;
         // A seat that someone else took is no longer a choice.
         const free = new Set(seatsResult.value.filter((seat) => seat.status === 'free').map((seat) => seat.seatId));
         setSelected((previous) => {
@@ -189,7 +193,9 @@ export function Board({ name }: { name: string }) {
     };
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('pointerdown', forget, true);
+    const stopTracking = trackInputKind();
     return () => {
+      stopTracking();
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('pointerdown', forget, true);
     };
@@ -265,6 +271,8 @@ export function Board({ name }: { name: string }) {
     onDone: (value: T) => FocusTarget | void,
   ): Promise<boolean> {
     const signal = lifetime.current.signal;
+    const holdAtStart = shownHoldId.current;
+    errorAction.current = null;
     setBusyAction(action);
     setError(null);
     setHoldAnswer(null);
@@ -280,6 +288,11 @@ export function Board({ name }: { name: string }) {
     }
     changes.current++;
     setBusyAction(null);
+    // Another hold took the place of the one on screen while the click was on its way: there is a gap between now and
+    // the answer that explains it, in which a click meant for the old hold could reach the new one.
+    if (holdAtStart !== null && shownHoldId.current !== null && shownHoldId.current !== holdAtStart) {
+      setSettlingHold(shownHoldId.current);
+    }
     let focusTo: FocusTarget | void = undefined;
     if (result.ok) {
       focusTo = onDone(result.value);
@@ -293,6 +306,7 @@ export function Board({ name }: { name: string }) {
         ...(result.unavailable ? { unavailable: result.unavailable } : {}),
       };
       setError(shown);
+      errorAction.current = action;
       if (action === 'hold') setHoldAnswer(shown);
     }
     // Where the keyboard goes if the pressed button is gone or disabled is decided after the page has changed.
@@ -303,6 +317,7 @@ export function Board({ name }: { name: string }) {
 
   const setActiveHold = (activeHold: ActiveHoldDto | null) => {
     lastHold.current = activeHold;
+    shownHoldId.current = activeHold?.holdId ?? null;
     setMe((previous) => (previous ? { ...previous, activeHold } : previous));
   };
 

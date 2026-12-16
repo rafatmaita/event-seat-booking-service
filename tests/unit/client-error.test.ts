@@ -28,4 +28,42 @@ describe('answerClientError: a request Node refuses before any route', () => {
     expect(() => answerClientError(socket, 'api-9')).not.toThrow();
     expect(socket.destroyed).toBe(true);
   });
+
+  it('writes no second answer on a socket where an answer has already started, and destroys it', () => {
+    // Node keeps the response that is being written on the socket, as `_httpMessage`.
+    const socket = Object.assign(new PassThrough(), { _httpMessage: { headersSent: true } });
+    const chunks: Buffer[] = [];
+    socket.on('data', (chunk: Buffer) => chunks.push(chunk));
+    answerClientError(socket, 'api-9');
+    expect(socket.destroyed).toBe(true);
+    expect(Buffer.concat(chunks).toString('utf8')).not.toContain('400');
+  });
+
+  it('still answers on a kept-alive socket that has carried earlier answers', async () => {
+    const socket = Object.assign(new PassThrough(), { bytesWritten: 4096, _httpMessage: { headersSent: false } });
+    const chunks: Buffer[] = [];
+    socket.on('data', (chunk: Buffer) => chunks.push(chunk));
+    const ended = new Promise((resolve) => socket.on('end', resolve));
+    answerClientError(socket, 'api-9');
+    await ended;
+    expect(Buffer.concat(chunks).toString('utf8')).toMatch(/^HTTP\/1\.1 400 Bad Request/);
+  });
+
+  it('reports one line with the id it sent, whether it answered or not', async () => {
+    const reports: { requestId: string; answered: boolean }[] = [];
+    const socket = new PassThrough();
+    const chunks: Buffer[] = [];
+    socket.on('data', (chunk: Buffer) => chunks.push(chunk));
+    const ended = new Promise((resolve) => socket.on('end', resolve));
+    answerClientError(socket, 'api-9', (report) => reports.push(report));
+    await ended;
+    const sentId = /X-Request-Id: ([\w-]{36})/.exec(Buffer.concat(chunks).toString('utf8'))?.[1];
+    expect(reports).toEqual([{ requestId: sentId, answered: true }]);
+
+    const started = Object.assign(new PassThrough(), { _httpMessage: { headersSent: true } });
+    answerClientError(started, 'api-9', (report) => reports.push(report));
+    expect(reports).toHaveLength(2);
+    expect(reports[1]).toMatchObject({ answered: false });
+    expect(reports[1]?.requestId).toMatch(/^[\w-]{36}$/);
+  });
 });
