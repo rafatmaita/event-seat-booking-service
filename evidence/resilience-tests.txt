@@ -201,6 +201,17 @@ New files of K02 and their proofs (each was run against the code without its fix
  crash-before-ack (afterAll now also checks that nothing reached booking.dlq). These were not mutated; the run above passed them.
 After both proofs the original source was put back and the images rebuilt (healthy).
 
+CORRECTION to proof 14 (after review; the recorded output above is unchanged). That version of the test did not show the
+point it claimed: with the budget at 60 s the slowest answer was 19,040 ms, below the gateway's 20 s, so no gateway timeout
+and no eviction could happen, and only the "under 17 s" line failed. It also released the lock before it checked the other
+event. It was replaced by a test in which one keyed hold per instance waits for a pool connection (about 10 s), then the
+key lock (until the test frees it at 13 s), then the event lock, which stays held. Unfixed run (budget 60 s, images
+rebuilt), 2026-12-16 about 09:25 local time (UTC+3): both keyed answers were 503 with no X-Instance-Id, after 20,021 and
+20,019 ms, that is the gateway's own answer; with that check left out, the next read of another event while the lock was
+still held was a gateway 503 (both instances out of rotation). Fixed run (budget 15 s): both keyed answers came from the
+API after 15,005 and 15,005 ms, then six reads of another event were all 200, from api-1 and api-2, with the event lock
+still held. The test passed in 16.2 s. The old title and the 19,040 ms figure are superseded by this note.
+
 $ npm run test:resilience -- tests/resilience/api-crash.test.ts tests/resilience/broker-outage.test.ts tests/resilience/crash-before-ack.test.ts tests/resilience/database-restart.test.ts tests/resilience/frozen-worker.test.ts --reporter=verbose
 
 > event-seat-booking-service@0.0.0 test:resilience
