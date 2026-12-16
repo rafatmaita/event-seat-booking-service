@@ -2,7 +2,7 @@
 
 How the work in [TASKS.md](TASKS.md) is sequenced, checked and cut. What is being built: [SPEC.md](SPEC.md).
 
-**Status (2026-12-16):** the build is done up to K05 and the documents of L01 are written. The owner approved the spec, decisions D1–D5 and this plan on 2026-12-15. K03 (monitoring) was cut, as the list below allows; the CI workflow was kept. Sessions export and submission (L02, L03) remain.
+**Status (2026-12-16):** the build is done up to K05, and the documents of L01 and the evidence index and AI session export of L02 are written (on the L02 branch; see [evidence/README.md](evidence/README.md) and [docs/ai-session/README.md](docs/ai-session/README.md)). The owner approved the spec, decisions D1–D5 and this plan on 2026-12-15. K03 (monitoring) was cut, as the list below allows; the CI workflow was kept. Submission (L03) remains.
 
 ## Critical path
 

@@ -177,7 +177,7 @@ The full list is [SPEC §11](SPEC.md#11-assumptions-and-known-limits). The ones 
 
 ## Where the AI was wrong
 
-An AI wrote most of this code and the first version of the plan. These are the mistakes that taught the most. The whole list, each with the phase, how it was found and the fix, is [docs/AI_MISTAKES.md](docs/AI_MISTAKES.md). "Row" below is the row number there.
+An AI wrote most of this code and the first version of the plan. These are the mistakes that taught the most. The whole list, each with the phase, how it was found and the fix, is [docs/AI_MISTAKES.md](docs/AI_MISTAKES.md). "Row" below is the row number there. The record of the AI sessions that built this repository, with what it leaves out, is [docs/ai-session/README.md](docs/ai-session/README.md).
 
 | Row | The mistake | How it was found | The fix, and what shows it |
 |---|---|---|---|
@@ -196,6 +196,8 @@ Everything here was produced by commands run on this repository. Most files name
 
 | File | What it shows |
 |---|---|
+| [evidence/README.md](evidence/README.md) | Index of every evidence file: what it shows, how it was produced, on which commit, and what it does not show |
+| [docs/ai-session/README.md](docs/ai-session/README.md) | The AI session export: a cleaned transcript of the coordinator session and its sub-agents, with the redaction kinds and what is left out |
 | [evidence/integration-tests.txt](evidence/integration-tests.txt) | `npm test` on the code of the review task: 55 files, 376 tests; and the 87 browser tests of that run |
 | [evidence/clean-clone.txt](evidence/clean-clone.txt) | `scripts/verify-clean-clone.sh` on the final code: fresh clone, one command, 500 free seats, restart keeps data, `npm test` (55 files, 390 tests) and the load script |
 | [evidence/readme-walkthrough.txt](evidence/readme-walkthrough.txt) | The commands of this README followed in a fresh clone: start, the two curl examples, `npm test` (55 files, 388 tests), the load script, stop, start, `down` and `down -v`; then `test:unit` before and after the build, `typecheck`, `lint` and `format:check` |

@@ -8,7 +8,7 @@
 
 **Spec:** [SPEC.md](SPEC.md), with the exact DDL in [docs/schema.sql](docs/schema.sql). Read both before any task. If this file disagrees with SPEC.md, SPEC.md wins. Schedule, gates and risks: [PLAN.md](PLAN.md).
 
-**State today:** built and tested through K05. K03 (monitoring) was cut; L01 (documents) is done, L02 and L03 remain. The status of each task is in its heading, and each rule is traced to its tests and evidence in [REQUIREMENTS.md](REQUIREMENTS.md). Real run output is in [evidence/](evidence/). Nothing is `verified` in the sense of the legend below, because the reviews were made by AI and no human has reviewed the code.
+**State today:** built and tested through K05. K03 (monitoring) was cut; L01 (documents) and L02 (evidence index, AI session export) are done, L03 remains. The status of each task is in its heading, and each rule is traced to its tests and evidence in [REQUIREMENTS.md](REQUIREMENTS.md). Real run output is in [evidence/](evidence/). Nothing is `verified` in the sense of the legend below, because the reviews were made by AI and no human has reviewed the code.
 
 ## Global constraints
 
@@ -1019,19 +1019,19 @@ Total run time: <measured seconds>
 
 ### L02: Evidence and AI session export
 
-**Priority** P0 · **Depends on** L01 · **Covers** AI transparency · **Status:** planned
+**Priority** P0 · **Depends on** L01 · **Covers** AI transparency · **Status:** tested
 
 **Files**
 - Create: `docs/ai-session/` (the export and an index), `evidence/README.md`
 
 **Consumes** evidence and the session records. **Produces** the index and export.
 
-- [ ] Write `evidence/README.md`: for each file, what it shows, how it was produced, on which commit and date, and what it does not show.
-- [ ] Find the export command in the installed AI tool's own help. Do not guess one. Export every session of this project, including planning and subagent sessions where the tool keeps them. State what is missing.
-- [ ] Check the export for credentials, private files, personal data and local paths. Replace each with `[removed: <kind>]` and list the kinds of removal. Change nothing else, especially not mistakes.
-- [ ] Write down the actual working time from records (commit and session times). If a period is unknown, say so; do not estimate it silently.
-- [ ] Search the whole repository, history included, for credentials and private data. Report any finding in history to the owner; do not rewrite history.
-- [ ] Commit: `docs: add evidence index and AI session export`
+- [x] Write `evidence/README.md`: for each file, what it shows, how it was produced, on which commit and date, and what it does not show.
+- [x] Find the export command in the installed AI tool's own help. Do not guess one. Export every session of this project, including planning and subagent sessions where the tool keeps them. State what is missing.
+- [x] Check the export for credentials, private files, personal data and local paths. Replace each with `[removed: <kind>]` and list the kinds of removal. Change nothing else, especially not mistakes.
+- [x] Write down the actual working time from records (commit and session times). If a period is unknown, say so; do not estimate it silently.
+- [x] Search the whole repository, history included, for credentials and private data. Report any finding in history to the owner; do not rewrite history.
+- [x] Commit: `docs: add evidence index and AI session export`
 
 ### L03: Submission package, then owner only
 

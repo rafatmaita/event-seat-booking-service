@@ -22,7 +22,7 @@ event-seat-booking-service/
 ├── infrastructure/
 │   ├── docker/              app.Dockerfile (API, worker, migrate) and web.Dockerfile
 │   └── nginx/               gateway config
-├── scripts/                 verify-clean-clone.sh
+├── scripts/                 verify-clean-clone.sh; the AI session export (export-ai-session.ts, redact.ts, brief.ts, export-terms.example.json)
 ├── .github/workflows/       ci.yml
 ├── tests/
 │   ├── unit/                pure rules, configuration, log redaction, Nginx and Compose files
@@ -33,8 +33,8 @@ event-seat-booking-service/
 │   ├── load/                the load script (run.ts), its report and its database checks
 │   ├── support/             HTTP, database, broker and worker helpers; global setup
 │   └── invariants.sql
-├── docs/                    support documents, schema.sql, adr/
-├── evidence/                real run output only
+├── docs/                    support documents, schema.sql, adr/, ai-session/ (the exported AI sessions)
+├── evidence/                real run output only, and README.md, the index of it
 ├── compose.yaml             must be in the repository root
 ├── .env.example, package.json, pnpm-workspace.yaml, pnpm-lock.yaml, tsconfig.base.json
 ├── vitest.config.ts, vitest.resilience.config.ts
