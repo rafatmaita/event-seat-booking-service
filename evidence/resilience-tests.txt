@@ -138,6 +138,32 @@ Output below is the relevant part of the real failing run.
    replaced by `false && res.closed` in apps/api/src/http/error.filter.ts. Failed: 3 of 9 ("a deadlock", "an unexpected error",
    "a lock timeout" "is still logged at its level when the client left before the handler failed").
 
-Not shown to fail in this round: the tests of api-crash, the consumer reconnection of broker-outage, and the 405/501 rules of
-gateway-errors/nginx-config. The files of I01 (crash-before-ack, frozen-worker, poison-message, relay-crash) have their own
-proofs in i01-resilience.txt.
+8. tests/resilience/broker-outage.test.ts (consumers come back by themselves, one set per worker). In apps/worker/src/consumers.ts
+   onConnection opened consumers only on the first connection (`if (++generation === 1) await open(connection, generation);`), so
+   nothing was registered again after a reconnect. Worker images rebuilt; the line was seen in dist/consumers.js of worker-1 and
+   worker-2. Failed (105 s): "Error: timed out after 90000 ms waiting for the overdue seat to be free".
+
+9. The same test, "exactly one set": onConnection opened two sets and the previous set was no longer retired. Images rebuilt, the
+   changed line seen in both workers. Failed at the per-worker check:
+   "worker-1": "holds.expire": 2 (expected 1), "waitlist.allocate": 2 (expected 1), and the same for worker-2.
+   Note: this mutation shows up at the first check of the test (before the outage), so it proves the per-worker count assertion,
+   not that the count is checked again after the reconnect (the last check, after a 5 s wait, is the same assertion).
+
+10. tests/resilience/api-crash.test.ts. In packages/booking-core/src/idempotency.ts the stored response was no longer written
+    (`await tx.storeResponse(request, response, now);` replaced by `void now;`). API images rebuilt; the line was seen in
+    dist/idempotency.js of api-1 and api-2. Failed: 2 of 2. "a lost response is replayed": expected [ 409, ... ] to deeply equal
+    [ 201, ... ] (ACTIVE_HOLD_EXISTS instead of the identical first answer); "a keyed request survives an API crash" failed at the
+    second retry with the same key (the replay).
+
+11. tests/unit/nginx-config.test.ts and tests/integration/gateway-errors.test.ts (405 and 501 as JSON). The two lines
+    `error_page 405 = @method_not_allowed;` and `error_page 501 = /_not_implemented;` were removed from
+    infrastructure/nginx/nginx.conf, written in place (same inode) and `nginx -s reload`; `nginx -T` in the container then showed
+    only the 502/503/504, 413, 400/414/431/494 and 404 error_page lines. nginx-config failed 1 of 2 (expected the 405 line);
+    gateway-errors failed 3 of 4, for example "expected 'http/1.1 501 not implemented ... content-type: text/html' to contain
+    'content-type: application/json'". The unmutated file was restored and reloaded, the 6 tests passed again.
+
+After each group the original source was put back, the images were rebuilt where needed and the services were healthy; git status
+was clean, and api-crash and broker-outage passed again (2 files, 3 tests, 60 s).
+
+Every new test of this task has now been shown to fail. The files of I01 (crash-before-ack, frozen-worker, poison-message,
+relay-crash) have their own proofs in i01-resilience.txt.

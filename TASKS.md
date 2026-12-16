@@ -832,7 +832,7 @@ export function createUserAction(): { key: string };   // one key per click; reu
   - `a keyed request survives an API crash`: hold the event lock, send a hold with a key, SIGKILL both APIs, unlock, start them; the retry with the same key is 201 and the user has exactly one hold.
   - `a lost response is replayed`: after a committed hold with a key, kill and start both APIs; the retry has the identical status and body.
 - [x] `graceful-shutdown.test.ts`: `docker compose stop worker-1 worker-2` while allocations are pending; both exit with code 0 within the grace period; after a start, every item completes once and there are no violations.
-- [x] Run `npm run test:resilience`. Expected: pass. Fix causes, not tests. For each new test that passed the first time, show it can fail, as in I01. Done for the Redis, database-restart, one-api-down, graceful-shutdown, broker-abort and log-level tests; not done for api-crash, the broker consumer reconnection and the 405/501 rules (see `evidence/resilience-tests.txt`).
+- [x] Run `npm run test:resilience`. Expected: pass. Fix causes, not tests. For each new test that passed the first time, show it can fail, as in I01. Each new test was shown to fail with a mutation (11 in all, see `evidence/resilience-tests.txt`).
 - [x] Run `UP`, `npm test` and `npm run test:resilience` once more. Save the output of each with date, machine, versions and exit code in the two evidence files. Remove user names and local paths, and say that you did.
 - [x] Commit: `test: cover outages and record the T1-T5 run`
 
