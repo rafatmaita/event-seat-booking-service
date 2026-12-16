@@ -117,11 +117,11 @@ describe('what the request logger writes for a failed request', () => {
   const ERROR = 50;
   const WARN = 40;
   it.each([
-    ['a deadlock', deadlock, 503, ERROR],
-    ['a deadlock wrapped by Prisma (P2010)', wrappedDeadlock, 503, ERROR],
-    ['a lock timeout', lockTimeout, 503, WARN],
-    ['an unexpected error', new TypeError('bug'), 500, ERROR],
-  ])('%s gives status %i and one line at level %i', async (_name, failure, status, level) => {
+    { name: 'a deadlock', failure: deadlock, status: 503, level: ERROR },
+    { name: 'a deadlock wrapped by Prisma (P2010)', failure: wrappedDeadlock, status: 503, level: ERROR },
+    { name: 'a lock timeout', failure: lockTimeout, status: 503, level: WARN },
+    { name: 'an unexpected error', failure: new TypeError('bug'), status: 500, level: ERROR },
+  ])('$name gives status $status and one line at level $level', async ({ failure, status, level }) => {
     const lines = await failWith(failure, false);
     expect(lines).toHaveLength(1);
     expect(lines[0]!.res.statusCode).toBe(status);
