@@ -141,8 +141,11 @@ export function Board({ name }: { name: string }) {
           if (booking) {
             setNoticeSeats(booking.seatIds);
             setNotice('noticeConfirmed');
-            // A confirm whose answers were all lost has said "no answer"; the server has now said it worked.
-            if (errorAction.current === 'confirm') setError((shown) => (shown?.code === 'NETWORK' ? null : shown));
+            // A confirm that said "no answer" or 503 (the 15 s deadline answers 503 and the handler may still commit)
+            // was wrong: the server has now said it worked. Messages of other actions stay.
+            if (errorAction.current === 'confirm') {
+              setError((shown) => (shown?.code === 'NETWORK' || shown?.code === 'SERVICE_UNAVAILABLE' ? null : shown));
+            }
           } else if (Date.parse(before.expiresAt) - clock.nowMs() < 2000) {
             setNotice('noticeExpired');
           }

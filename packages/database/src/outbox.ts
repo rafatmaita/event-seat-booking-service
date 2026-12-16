@@ -7,7 +7,8 @@ const LEASE = "interval '30 seconds'";
 
 /**
  * The relay's SQL (SPEC section 5). None of it takes the event lock, and each statement either locks its rows with
- * SKIP LOCKED or changes one row, so it can never wait for a row that a business transaction holds (section 4.1).
+ * SKIP LOCKED or changes one row, so it never holds one row while waiting for another (section 4.1). The one-row
+ * updates (markPublished, recordFailure) may wait briefly for a row that a consumer has locked.
  *
  * The lease comes back as text and goes into the next statement as text cast to timestamptz. Through a JavaScript
  * Date it would lose its microseconds, never match, and every message would be sent again after 30 s.

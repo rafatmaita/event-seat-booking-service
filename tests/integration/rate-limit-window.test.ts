@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { hold, newUser } from '../support/api.js';
-import { createTestEvent, dropTestEvent } from '../support/db.js';
+import { createTestEvent, dropTestEvent, expectNoViolations } from '../support/db.js';
 import { env } from '../support/env.js';
 
 let eventId: string;
@@ -10,6 +10,7 @@ const redis = new Redis(env.redisUrl);
 beforeAll(async () => void (eventId = await createTestEvent()));
 afterAll(async () => {
   redis.disconnect();
+  await expectNoViolations(eventId);
   await dropTestEvent(eventId);
 });
 

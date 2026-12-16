@@ -1,8 +1,8 @@
 # Concurrency and consistency
 
-Status: design argument, written before any code. Nothing here has been run against the application. What the throwaway Phase 0 model showed is recorded in [evidence/phase0-design-probe.txt](../evidence/phase0-design-probe.txt) and is a model, not the app.
+Status: the argument was written before the code; the protocol is now built. [REQUIREMENTS.md](../REQUIREMENTS.md) links the tests and evidence for each rule. The Phase 0 probe ([evidence/phase0-design-probe.txt](../evidence/phase0-design-probe.txt)) was a model, not the app.
 
-The protocol itself is in [SPEC §4.1](../SPEC.md#41-one-lock-then-the-clock), the operations in [SPEC §4.3](../SPEC.md#43-operations), the gate in [SPEC §4.4](../SPEC.md#44-why-the-handoff-gate-exists), and what users see in [SPEC §4.5](../SPEC.md#45-what-users-see-while-work-is-pending). This file does not repeat them. It adds the argument that the protocol is correct. Anything marked **Proposal** or **Gap** is not fixed by SPEC.md.
+The protocol itself is in [SPEC §4.1](../SPEC.md#41-one-lock-then-the-clock), the operations in [SPEC §4.3](../SPEC.md#43-operations), the gate in [SPEC §4.4](../SPEC.md#44-why-the-handoff-gate-exists), and what users see in [SPEC §4.5](../SPEC.md#45-what-users-see-while-work-is-pending). This file does not repeat them. It adds the argument that the protocol is correct. Where this file and SPEC.md differ, SPEC.md wins.
 
 ## 1. The model in three sentences
 
@@ -34,7 +34,7 @@ Consequence that follows from the table: a confirm can commit a few milliseconds
 | Consumer (expire, allocate) | event row, then its own outbox row, then rows it writes. Allocate may also complete other `hold.expire` rows when it releases overdue holds | Yes |
 | Repair (inside the reconciler loop) | event row, then rows it writes | Yes |
 | Relay claim | outbox rows, `FOR UPDATE SKIP LOCKED` | No: skips locked rows |
-| Relay mark-published | one outbox row per transaction, guarded update | No: waits for that row while holding nothing |
+| Relay mark-published | one outbox row per statement, guarded update | It may wait for a row a consumer has locked, while holding nothing |
 | Reconciler pick | outbox rows, `FOR UPDATE SKIP LOCKED`, then updates the rows it locked | No |
 | Clean-up | batched deletes of rows completed over 24 hours ago, and of expired idempotency records | See §4, point 6 |
 | Reads (`GET`) | none | n/a |
@@ -48,7 +48,7 @@ A deadlock needs a cycle in the "waits for" graph. The argument is that no cycle
 1. **Business transactions are totally ordered by the event lock.** At most one holds it. A business transaction therefore never waits for a seat, hold, booking or waitlist row held by another business transaction: whoever held it already committed or still holds the event lock, and the waiter does not have the event lock yet.
 2. **The key lock comes before the event lock, never after.** A holder of the key lock may wait for the event lock. A holder of the event lock never asks for a key lock. So the key lock cannot be part of a cycle. A hash collision between two different `(user, key)` pairs only makes them wait for each other; it adds no edge in the other direction.
 3. **Outbox rows are the only rows non-business takers touch.** The relay claim and the reconciler pick use `SKIP LOCKED` and then update only rows they already hold, so they never wait. They are sinks in the graph: they can be waited for, and they wait for nothing.
-4. **Relay mark-published** is also a sink, because each transaction updates one row ([SPEC §4.1](../SPEC.md#41-one-lock-then-the-clock)). The rule matters: one statement that updated many rows could hold row Y while waiting for row X, while a business transaction that completed X waits for Y. That is a cycle.
+4. **Relay mark-published** (and recording a failed publish) updates one row per statement ([SPEC §4.1](../SPEC.md#41-one-lock-then-the-clock)). It can wait for a row that a consumer has locked, but it holds no other row while it waits, so it adds no edge back. The rule matters: one statement that updated many rows could hold row Y while waiting for row X, while a business transaction that completed X waits for Y. That is a cycle.
 5. **Other waits end.** A business transaction can wait for an outbox row held by the relay, reconciler or clean-up. Those finish without waiting, so the wait ends.
 6. **Clean-up** touches only rows completed more than 24 hours ago (outbox) or already expired (idempotency). Business transactions do not update completed outbox rows. An `ON CONFLICT DO NOTHING` insert that names a row being deleted waits for the delete to finish; the delete waits for nothing a business transaction holds. One exception to check in implementation: an expired idempotency record that is overwritten while the clean-up deletes it. The overwrite touches one row, so it cannot close a cycle.
 7. **Test helpers** (`lockEvent`, `holdLock` in [tests/support/db.ts](../tests/support/db.ts)) hold locks on purpose and wait for nothing, so they block others but cannot form a cycle. They use their own connections, so the application's `idle_in_transaction_session_timeout` does not apply to them.
@@ -112,8 +112,8 @@ These are arguments, not verified results. The proving tests are listed in [REQU
 
 SPEC §4.5 fixes what each state looks like to a viewer. Reads take no lock, so they never block writers and writers never block them. Each statement sees a consistent snapshot of committed data.
 
-- **Proposal.** `GET /me` runs several queries (hold, bookings, waitlist). Run them in one read-only `REPEATABLE READ` transaction so the three parts agree with each other. Without it, an offer could appear in `activeHold` but the entry still show as `waiting`. SPEC.md does not say.
-- **Proposal.** `GET /seats` is one statement. Overdue holds are shown as `held` by comparing `expires_at` with `clock_timestamp()` in the query, per [SPEC §3](../SPEC.md#3-vocabulary-and-states). Because the function is evaluated per row, two rows in one response can be judged a few microseconds apart. This cannot show a seat as `free` that is not.
+- `GET /me` is one statement with one clock reading ([SPEC §6](../SPEC.md#6-http-api)), so the three parts (hold, bookings, waitlist) agree with each other.
+- `GET /seats` is one statement. A `held` seat stays `held` until the worker releases it, even when its hold is overdue ([SPEC §4.5](../SPEC.md#45-what-users-see-while-work-is-pending)); only the viewer's own live hold (`expires_at > clock_timestamp()`, evaluated per row) is shown as `mine`. This cannot show a seat as `free` that is not.
 - A pending seat is never shown as free ([SPEC §4.5](../SPEC.md#45-what-users-see-while-work-is-pending)). A read can lag the writes by at most one poll interval plus relay and worker time ([SPEC §8](../SPEC.md#8-web-page)).
 
 ## 8. Not covered by this argument

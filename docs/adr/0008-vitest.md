@@ -21,5 +21,5 @@ Option 3. In a [recorded trial](../../evidence/phase0-test-runner-trial.txt) on 
 ## Consequences
 
 - The tests use only functions Jest also has (`describe`, `it`, `it.each`, `expect`, before and after hooks). Changing back means new imports and a rewritten `vitest.config.ts`.
-- [vitest.config.ts](../../vitest.config.ts) has a `unit` and an `integration` project. The integration project runs files one at a time, because T3 restarts the shared workers.
+- [vitest.config.ts](../../vitest.config.ts) has three projects: `unit`, `core` and `integration`. The `core` and `integration` projects run files one at a time; for `integration` the reason is that T3 restarts the shared workers.
 - If the owner insists on Jest, the experimental flag is the cost.

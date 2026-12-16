@@ -1,11 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hold, newUser } from '../support/api.js';
-import { createTestEvent, dropTestEvent, lockEvent } from '../support/db.js';
+import { createTestEvent, dropTestEvent, expectNoViolations, lockEvent } from '../support/db.js';
 import { apiLinesOf } from '../support/logs.js';
 
 let eventId: string;
 beforeAll(async () => void (eventId = await createTestEvent()));
-afterAll(() => dropTestEvent(eventId));
+afterAll(async () => {
+  await expectNoViolations(eventId);
+  await dropTestEvent(eventId);
+});
 
 describe('a 5xx is logged once', () => {
   it('a 503 from the lock timeout is one line, with the status and the error class but no user data', async () => {

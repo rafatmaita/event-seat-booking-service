@@ -17,7 +17,7 @@ event-seat-booking-service/
 │   │   └── src/             allocation.ts, fingerprint.ts must exist here (tests/unit imports them)
 │   ├── contracts/           public DTO shapes, error codes, message envelope; src/user-id.ts (tests/unit imports it)
 │   ├── database/            SQL migrations (first one from docs/schema.sql), seed, pool, ports implemented in SQL
-│   ├── messaging/           topology, envelope validation, publisher, consumer harness, outbox port
+│   ├── messaging/           topology, envelope validation, publisher, consumer harness
 │   └── config/              validated environment, one schema per runtime
 ├── infrastructure/
 │   ├── docker/              app.Dockerfile (API, worker, migrate) and web.Dockerfile
@@ -79,7 +79,7 @@ The `.js` suffix is for ESM; the source files are `.ts`. Tests import by relativ
 | `apps/web` | `contracts` | every other package; any server-side module or secret |
 
 - Packages never import a composition root. Nothing imports `apps/*` except that app's own tests.
-- `messaging` defines its own small outbox interface (claim due rows, mark published, mark completed); `apps/worker` connects it to the SQL in `database`. This keeps the broker code free of storage code and the reverse.
+- `OutboxPort` (claim due rows, mark published, record a failure) is defined in `contracts` (`src/work-envelope.ts`); `database` implements it in SQL and `messaging` only uses it. Completing work goes through the transaction port. This keeps the broker code free of storage code and the reverse.
 - Use cases receive a transaction object with named operations, not a generic repository, so the lock order of [SPEC 4.1](../SPEC.md#41-one-lock-then-the-clock) stays visible in the use case.
 - No HTTP, Redis or AMQP call inside a use case that holds a database transaction ([SPEC 4.1](../SPEC.md#41-one-lock-then-the-clock)).
 - `now()` and `CURRENT_TIMESTAMP` do not appear in any SQL in `packages/database` (same section). `tests/unit/forbidden-code.test.ts` fails if `now()`, `CURRENT_TIMESTAMP` or `.nack(` appears in the source of an app or package; it runs in `npm test` and in CI.

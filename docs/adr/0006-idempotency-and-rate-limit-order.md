@@ -23,4 +23,4 @@ Option 3 ([SPEC §7.3](../../SPEC.md#73-order-of-checks-on-post-holds-and-the-r8
 - Retrying with the same key after `Retry-After` works. Under option 2 it would return 429 for 24 hours.
 - A client can send unlimited replays or 422 requests. Each is one primary-key read and cannot change a seat.
 - If Redis is down, new holds get 503; replays, confirm, cancel and reads still work.
-- Tests exist and have not been run on the app ([t5-idempotency.test.ts](../../tests/integration/t5-idempotency.test.ts)).
+- The T5 tests `decision D3: replays are free, and a 429 is not remembered` and `parallel copies of one request share one rate limit slot` ([t5-idempotency.test.ts](../../tests/integration/t5-idempotency.test.ts)) pass against the real stack ([evidence/integration-tests.txt](../../evidence/integration-tests.txt)).

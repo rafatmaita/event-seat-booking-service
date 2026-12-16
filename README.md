@@ -22,7 +22,7 @@ No `.env` file is needed. The first start builds two images, which takes a few m
 | http://localhost:8080 | The API, through the gateway |
 | http://localhost:8080/docs | API documentation (OpenAPI), also without a user header |
 
-PostgreSQL, Redis and RabbitMQ are published only on `127.0.0.1` (ports 15432, 16379 and 15673), so the tests on the host can reach them. Ports 8080 and 3000 must be free.
+PostgreSQL, Redis and RabbitMQ are published only on `127.0.0.1` (ports 15432, 16379 and 15673), so the tests on the host can reach them. All five ports must be free. 15432, 16379 and 15673 can be moved with `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` and `RABBITMQ_HOST_PORT`; then also set `TEST_DATABASE_URL`, `TEST_REDIS_URL` and `TEST_AMQP_URL` for the tests (see `.env.example` and [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)).
 
 Check it:
 
@@ -53,7 +53,7 @@ The integration tests talk to the running stack, so start it first (above). If i
 
 Do not run the resilience tests, the integration tests and the load script at the same time: some of them stop the workers.
 
-The five acceptance tests of [SPEC §10](SPEC.md#10-acceptance) are the files `tests/integration/t1-same-seat.test.ts` to `t5-idempotency.test.ts`. After every test and every load run, the check in `tests/invariants.sql` must return no rows.
+The five acceptance tests of [SPEC §10](SPEC.md#10-acceptance) are the files `tests/integration/t1-same-seat.test.ts` to `t5-idempotency.test.ts`. After the integration tests that change seats and after every load run, the check in `tests/invariants.sql` must return no rows.
 
 ## Load script
 
@@ -61,7 +61,7 @@ The five acceptance tests of [SPEC §10](SPEC.md#10-acceptance) are the files `t
 npm run load
 ```
 
-It creates its own 500-seat event, so it can be repeated and never fills the Summer Concert. 1,000 simulated users start within a window (10 seconds by default; `--window 60` spreads them over a minute). Each reads the seat map, holds 1 to 4 random free seats and confirms if the hold succeeds. It prints the seats booked, the double bookings found in the database, the failed requests by error code, the p95 response time and the run time. It exits 1 if a check fails. Options: `--users`, `--window`, `--seed`, `--event`.
+It creates its own 500-seat event, so it can be repeated and never fills the Summer Concert. 1,000 simulated users start within a window (10 seconds by default; `--window 60` spreads them over a minute). Each reads the seat map, holds 1 to 4 random free seats and confirms if the hold succeeds. The 500 seats run out early, so about 800 of the 1,000 users find no free seat and send no hold; the p95 covers all requests, mostly seat-map reads. It prints the seats booked, the double bookings found in the database, the failed requests by error code, the p95 response time and the run time. It exits 1 if a check fails. Options: `--users`, `--window`, `--seed`, `--event`.
 
 ### What the runs showed
 
@@ -112,7 +112,8 @@ curl -s -X POST localhost:8080/events/summer-concert-2027/holds \
   -d '{"seatIds":["A-1-1","A-1-2"]}'
 
 # Confirm it with the holdId from the answer above.
-curl -s -X POST localhost:8080/holds/<holdId>/confirm -H 'X-User-Id: sam' -H 'Idempotency-Key: demo-2'
+HOLD_ID='paste the holdId here'
+curl -s -X POST "localhost:8080/holds/$HOLD_ID/confirm" -H 'X-User-Id: sam' -H 'Idempotency-Key: demo-2'
 ```
 
 Answer to the hold (201):
@@ -147,6 +148,7 @@ The full list is [SPEC §11](SPEC.md#11-assumptions-and-known-limits). The ones 
 - **The identity is only a header.** `X-User-Id` says who you are; nothing checks it, and anyone can send any name. This is not a login. Production would need real authentication.
 - Two API and two worker processes give process redundancy only. PostgreSQL, Redis, RabbitMQ and the gateway are single points of failure here. This is not high availability.
 - A worker that crashes is not restarted automatically (the tests need to control when it returns). The other worker carries on; `docker compose up -d` brings the dead one back.
+- A waiting user who already has an active hold is passed over, because R2 allows one hold per user. The entry keeps its place and is reconsidered when that hold ends; meanwhile a later entry can get the seats.
 - Joining the waitlist while enough seats are already free does not create an offer: those seats can simply be held. If an offer lapses, the entry is not put back in the queue.
 - During a RabbitMQ outage holds, confirms and cancels work, and late confirms are still refused, but expired seats stay `held` until the broker returns.
 - Redis down means new hold requests get 503 (no local fallback). Replays, confirm, cancel and reads still work.
@@ -175,7 +177,7 @@ The full list is [SPEC §11](SPEC.md#11-assumptions-and-known-limits). The ones 
 
 ## Where the AI was wrong
 
-An AI wrote most of this code and the first version of the plan. These are the mistakes that taught the most. The whole list, 39 rows, each with the phase, how it was found and the fix, is [docs/AI_MISTAKES.md](docs/AI_MISTAKES.md). "Row" below is the row number there.
+An AI wrote most of this code and the first version of the plan. These are the mistakes that taught the most. The whole list, each with the phase, how it was found and the fix, is [docs/AI_MISTAKES.md](docs/AI_MISTAKES.md). "Row" below is the row number there.
 
 | Row | The mistake | How it was found | The fix, and what shows it |
 |---|---|---|---|

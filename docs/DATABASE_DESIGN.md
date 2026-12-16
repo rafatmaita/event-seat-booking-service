@@ -1,6 +1,6 @@
 # Database design
 
-The exact DDL is [docs/schema.sql](schema.sql). It is the only copy; this file explains it and does not repeat it. It became a proposal in Phase 0 and becomes the first versioned migration in task C01. The Phase 0 probe applied it to PostgreSQL 18.7, and the database refused the 9 illegal writes it tried ([evidence/phase0-design-probe.txt](../evidence/phase0-design-probe.txt)). That was a probe with a throwaway model, not the application.
+The exact DDL is [docs/schema.sql](schema.sql). This file explains it and does not repeat it. The file was copied unchanged into the first migration, `packages/database/prisma/migrations/0001_initial/migration.sql`, which is what creates the tables; the comment at the top of the SQL dates from Phase 0, before the application existed. The Phase 0 probe applied it to PostgreSQL 18.7, and the database refused the 9 illegal writes it tried ([evidence/phase0-design-probe.txt](../evidence/phase0-design-probe.txt)). That was a probe with a throwaway model, not the application.
 
 Rules the schema serves: [SPEC §4.2](../SPEC.md#42-the-database-refuses-bad-states-on-its-own). Transaction protocol: [docs/CONCURRENCY_AND_CONSISTENCY.md](CONCURRENCY_AND_CONSISTENCY.md).
 
@@ -155,7 +155,7 @@ An implementation that writes in another order fails loudly at the first stateme
 
 ## 4. Indexes
 
-The purposes below are design intent. None has been checked with a query plan; the owner's brief (section 10) asks for that during implementation, and task J01 does it.
+The purposes below are design intent. The plans of the main queries are in [evidence/load-test-results.txt](../evidence/load-test-results.txt) (the EXPLAIN section). The tables there are small, so the planner picks sequential scans in places; nothing near 50,000 seats was checked.
 
 | Index | Serves |
 |---|---|
@@ -170,11 +170,11 @@ The purposes below are design intent. None has been checked with a query plan; t
 | `outbox_due` (`available_at`; partial unpublished and not completed) | The relay's claim of due work |
 | `outbox_in_flight` (`published_at`; partial published and not completed) | The reconciler's search for stuck work |
 
-Not covered, to check in implementation: `GET /me` has no event id in its path, and `holds_one_active_per_user` and `waitlist_one_waiting_per_section` both start with `event_id`. No index starts with `user_id` on `holds` or `waitlist_entries`. At one event this is a small table. It matters only if the list of events grows.
+Not covered by an index: `GET /me` has no event id in its path, and `holds_one_active_per_user` and `waitlist_one_waiting_per_section` both start with `event_id`. No index starts with `user_id` on `holds` or `waitlist_entries`. At one event this is a small table. It matters only if the list of events grows.
 
 ## 5. What SQL cannot enforce here
 
-These are enforced by the transaction protocol and checked by [tests/invariants.sql](../tests/invariants.sql) after tests and load runs.
+These are enforced by the transaction protocol and checked by [tests/invariants.sql](../tests/invariants.sql) after the integration tests that change seats and after load runs.
 
 | Rule | Enforced by | Checked by |
 |---|---|---|
@@ -194,7 +194,7 @@ These are enforced by the transaction protocol and checked by [tests/invariants.
 
 [SPEC §5](../SPEC.md#5-background-work-r10) item 6 deletes two things, hourly and in batches: expired idempotency records, and outbox rows completed more than 24 hours ago. **Everything else is kept.** No deletion or archive rule exists for holds, hold seats, bookings, booking seats or waitlist entries, and this file adds none. Bookings are permanent by definition. Clean-up of old ended holds at a larger scale is discussed in [docs/PERFORMANCE_STRATEGY.md](PERFORMANCE_STRATEGY.md).
 
-Deleting an outbox row frees its `work_key`. What the consumer does with a message whose row is gone is not specified; see [docs/CONCURRENCY_AND_CONSISTENCY.md](CONCURRENCY_AND_CONSISTENCY.md) section 8.
+Deleting an outbox row frees its `work_key`. A message whose row is gone is logged as a warning and acknowledged, and nothing changes ([SPEC §5](../SPEC.md#5-background-work-r10), point 3).
 
 ## 7. Migration rules
 
@@ -205,4 +205,4 @@ From the employer's task and [SPEC §9](../SPEC.md#9-setup-and-topology):
 - The migration stops if the database encoding is not UTF-8.
 - PostgreSQL 18 images keep data under `/var/lib/postgresql`; the volume mounts there.
 
-**Proposals** (not in SPEC.md): a migration is never edited after it is merged, only followed by a new one; a change that adds a constraint to a table with data states how existing rows are checked first; if a Prisma schema file exists it mirrors the SQL and is never used to change the database, because constraints such as partial indexes, deferred keys and CHECKs live only in the SQL.
+**Proposals** (not in SPEC.md): a migration is never edited after it is merged, only followed by a new one; a change that adds a constraint to a table with data states how existing rows are checked first. The Prisma schema file (`packages/database/prisma/schema.prisma`) mirrors the SQL by hand and is never used to change the database, because constraints such as partial indexes, deferred keys and CHECKs live only in the SQL.
