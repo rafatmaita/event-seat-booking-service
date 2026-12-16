@@ -162,6 +162,17 @@ Output below is the relevant part of the real failing run.
     gateway-errors failed 3 of 4, for example "expected 'http/1.1 501 not implemented ... content-type: text/html' to contain
     'content-type: application/json'". The unmutated file was restored and reloaded, the 6 tests passed again.
 
+12. tests/resilience/redis-outage.test.ts, stopped Redis (requirement: new holds are 503 while Redis is away). In
+    apps/api/src/rate-limit/hold-rate-limiter.ts the catch block returned `{ allowed: true }` instead of throwing
+    RateLimiterUnavailable; API images rebuilt; the line was seen in dist/rate-limit/hold-rate-limiter.js of api-1.
+    Failed: 1 (the stopped-Redis test; the frozen-Redis test was skipped in this run with -t): "AssertionError: expected 201 to be 503"
+    at redis-outage.test.ts:35.
+
+13. tests/integration/error-log-once.test.ts (a 5xx is logged once). In apps/api/src/http/error.filter.ts one more call
+    `req.log?.error({ err: error }, 'second line')` was added before the error is handed to the request logger; API images
+    rebuilt; the line was seen in dist/http/error.filter.js of api-1. Failed: 1 of 1: "AssertionError: expected [ ...(2) ] to
+    have a length of 1 but got 2" at error-log-once.test.ts:24.
+
 After each group the original source was put back, the images were rebuilt where needed and the services were healthy; git status
 was clean, and api-crash and broker-outage passed again (2 files, 3 tests, 60 s).
 
