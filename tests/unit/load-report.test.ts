@@ -101,6 +101,23 @@ describe('failures (what makes the load run exit 1)', () => {
   it('fails on a 5xx answer', () => {
     expect(failures({ ...run, samples: [sample('confirm', 503, 'SERVICE_UNAVAILABLE', 1)] }, clean)).toHaveLength(1);
   });
+  it('fails on answers that are not 200, 201, 409 or 429, such as 404 and 400', () => {
+    const samples = [
+      sample('seats', 404, 'EVENT_NOT_FOUND', 1),
+      sample('seats', 404, 'EVENT_NOT_FOUND', 1),
+      sample('hold', 400, 'VALIDATION_ERROR', 1),
+    ];
+    expect(failures({ ...run, samples }, clean)).toEqual([
+      'unexpected answers: hold 400 VALIDATION_ERROR=1, seats 404 EVENT_NOT_FOUND=2',
+    ]);
+  });
+  it('fails on a hold or confirm answered 410 or 413', () => {
+    expect(failures({ ...run, samples: [sample('confirm', 410, 'HOLD_EXPIRED', 1)] }, clean)).toHaveLength(1);
+    expect(failures({ ...run, samples: [sample('hold', 413, null, 1)] }, clean)).toHaveLength(1);
+  });
+  it('accepts a sold-out event where every seat map answered 200 and nothing else was sent', () => {
+    expect(failures({ ...run, samples: [sample('seats', 200, null, 1)] }, clean)).toEqual([]);
+  });
   it('fails on a double booking, a violation and a confirmed answer without booking', () => {
     const bad: DatabaseCheck = {
       seatsBooked: 1,

@@ -68,13 +68,20 @@ export function formatReport(run: LoadRun, check: DatabaseCheck): string {
   ].join('\n');
 }
 
-/** Reasons the run must exit 1. 409 and 429 are normal results; network errors and 5xx are not. */
+const EXPECTED_STATUSES = new Set([200, 201, 409, 429]);
+
+/** Reasons the run must exit 1. Only 200, 201, 409 and 429 are normal results; any other answer is a problem. */
 export function failures(run: LoadRun, check: DatabaseCheck): string[] {
   const problems: string[] = [];
   const network = run.samples.filter((s) => s.status === null).length;
   const server = run.samples.filter((s) => s.status !== null && s.status >= 500).length;
   if (network > 0) problems.push(`${network} network errors`);
   if (server > 0) problems.push(`${server} responses with status 5xx`);
+  const unexpected = countBy(
+    run.samples.filter((s) => s.status !== null && s.status < 500 && !EXPECTED_STATUSES.has(s.status)),
+    (s) => `${s.operation} ${s.status} ${s.code ?? 'NO_CODE'}`,
+  );
+  if (unexpected.size > 0) problems.push(`unexpected answers: ${breakdown(unexpected)}`);
   if (check.doubleBookings > 0) problems.push(`${check.doubleBookings} double bookings`);
   for (const v of check.violations) problems.push(`invariant ${v.violation}: ${v.detail}`);
   if (check.confirmedWithoutBooking > 0)
