@@ -903,19 +903,19 @@ Total run time: <measured seconds>
 
 ### K01: Fresh clone and restart
 
-**Priority** P0 · **Depends on** H03, I02, J01 · **Covers** SPEC §9, §10 "Setup" · **Status:** planned
+**Priority** P0 · **Depends on** H03, I02, J01 · **Covers** SPEC §9, §10 "Setup" · **Status:** tested
 
 **Files**
 - Create: `scripts/verify-clean-clone.sh`, `evidence/clean-clone.txt`
 
 **Consumes** the committed repository only. **Produces** evidence.
 
-- [ ] Write the script. It clones the committed repository into a new temporary directory, uses its own Compose project name and volumes, and refuses to start while the fixed host ports are busy. It must never touch the volumes of another project. Set the name with `export COMPOSE_PROJECT_NAME=...` at the top, not with `-p`: the tests run plain `docker compose kill` and must reach the same project.
-- [ ] It checks, and stops at the first failure: `docker compose up -d --wait` exits 0 with no `.env`; the database has 500 free seats; `http://localhost:8080/health` is `ok` with two instance ids; `http://localhost:3000` returns 200; two workers are healthy.
-- [ ] It then books one seat, runs `docker compose down` and `up` again without removing volumes, and checks that the booking is still there with 499 free seats.
-- [ ] It ends by running `npx pnpm@12.29.0 install --frozen-lockfile`, `npm test` and `npm run load` in the clone, and removes only its own project.
-- [ ] Stop the development stack with `docker compose stop`, or the script refuses to start because the ports are busy. Run `bash scripts/verify-clean-clone.sh`. Expected: exit 0 on an image cache without this project's images. Save the output, without local paths.
-- [ ] Commit: `test: verify startup from a fresh clone`
+- [x] Write the script. It clones the committed repository into a new temporary directory, uses its own Compose project name and volumes, and refuses to start while the fixed host ports are busy. It must never touch the volumes of another project. Set the name with `export COMPOSE_PROJECT_NAME=...` at the top, not with `-p`: the tests run plain `docker compose kill` and must reach the same project. Written. The clone gets its own image names through `APP_IMAGE` and `WEB_IMAGE`, which `compose.yaml` now accepts (the old names are the defaults); the fixed names would have replaced the development images.
+- [x] It checks, and stops at the first failure: `docker compose up -d --wait` exits 0 with no `.env`; the database has 500 free seats; `http://localhost:8080/health` is `ok` with two instance ids; `http://localhost:3000` returns 200; two workers are healthy.
+- [x] It then books one seat, runs `docker compose down` and `up` again without removing volumes, and checks that the booking is still there with 499 free seats.
+- [x] It ends by running `npx pnpm@12.29.0 install --frozen-lockfile`, `npm test` and `npm run load` in the clone, and removes only its own project.
+- [x] Stop the development stack with `docker compose stop`, or the script refuses to start because the ports are busy. Run `bash scripts/verify-clean-clone.sh`. Expected: exit 0 on an image cache without this project's images. Save the output, without local paths. Exit 0 (`evidence/clean-clone.txt`); with the development stack running the script refuses with exit 3. The images were built with `--no-cache`; the base images were already present.
+- [x] Commit: `test: verify startup from a fresh clone` Done as three commits: the script, a quieter script, and the evidence.
 
 ### K02: Automated checks and final review
 

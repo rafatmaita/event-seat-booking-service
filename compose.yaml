@@ -6,7 +6,8 @@ x-app: &app
   build:
     context: .
     dockerfile: infrastructure/docker/app.Dockerfile
-  image: event-seat-booking-app:local
+  # The image names can be overridden only so that scripts/verify-clean-clone.sh keeps its images apart from these.
+  image: ${APP_IMAGE:-event-seat-booking-app:local}
   init: true
   networks: [data]
   environment: &app-environment
@@ -162,7 +163,7 @@ services:
       dockerfile: infrastructure/docker/web.Dockerfile
       args:
         API_REWRITE_TARGET: ${API_REWRITE_TARGET:-http://gateway:8080}
-    image: event-seat-booking-web:local
+    image: ${WEB_IMAGE:-event-seat-booking-web:local}
     init: true
     restart: unless-stopped
     networks: [edge]
