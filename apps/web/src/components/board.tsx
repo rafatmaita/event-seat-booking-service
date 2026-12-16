@@ -47,12 +47,13 @@ export function Board({ name }: { name: string }) {
   const [notice, setNotice] = useState<keyof Messages | null>(null);
   const [noticeSeats, setNoticeSeats] = useState('');
   const [blockedUntil, setBlockedUntil] = useState<number | null>(null);
-  const [closedHoldId, setClosedHoldId] = useState<string | null>(null);
   const eventLoaded = useRef(false);
   const pollerRef = useRef<Poller | null>(null);
   /** Counts changes made by this user; an answer to a poll that began before a change is out of date. */
   const changes = useRef(0);
   const lastHold = useRef<ActiveHoldDto | null>(null);
+  /** True while a click of this user is on its way: what the server will answer is not yet known. */
+  const inFlight = useRef(false);
   const waitSeconds = useSecondsLeft(blockedUntil, deviceNow);
 
   useEffect(() => {
@@ -81,9 +82,18 @@ export function Board({ name }: { name: string }) {
         setSeats(seatsResult.value);
         const before = lastHold.current;
         lastHold.current = meResult.value.activeHold;
-        // The hold is gone close to its end, and not through a click: it ran out.
-        if (before && !meResult.value.activeHold && Date.parse(before.expiresAt) - clock.nowMs() < 2000) {
-          setNotice('noticeExpired');
+        // The hold is gone. Only the server's answer says why: a booking with its seats means it was confirmed (here, in
+        // another tab, or with a lost answer); otherwise, close to its end, it ran out. While a click of ours is on its
+        // way the answer to that click says it, and nothing is guessed.
+        if (before && !meResult.value.activeHold && !inFlight.current) {
+          const held = [...before.seatIds].sort().join();
+          const booking = meResult.value.bookings.find((b) => [...b.seatIds].sort().join() === held);
+          if (booking) {
+            setNoticeSeats(booking.seatIds.join(', '));
+            setNotice('noticeConfirmed');
+          } else if (Date.parse(before.expiresAt) - clock.nowMs() < 2000) {
+            setNotice('noticeExpired');
+          }
         }
         setMe(meResult.value);
         // A seat that someone else took is no longer a choice.
@@ -146,7 +156,10 @@ export function Board({ name }: { name: string }) {
     setBusy(true);
     setError(null);
     setNotice(null);
-    const result = await call();
+    inFlight.current = true;
+    const result = await call().finally(() => {
+      inFlight.current = false;
+    });
     changes.current++;
     setBusy(false);
     if (result.ok) {
@@ -191,16 +204,13 @@ export function Board({ name }: { name: string }) {
       },
     );
 
-  // Stable, because the panel runs it from an effect.
+  // Stable, because the panel runs it from an effect. At zero the panel only disables Confirm; the server decides, and
+  // the hold leaves the screen when /me stops returning it.
   const holdReachedZero = useCallback(() => {
-    const ended = lastHold.current;
-    if (!ended) return;
-    setClosedHoldId(ended.holdId);
-    setNotice('noticeExpired');
     pollerRef.current?.refresh();
   }, []);
 
-  const activeHold = me?.activeHold && me.activeHold.holdId !== closedHoldId ? me.activeHold : null;
+  const activeHold = me?.activeHold ?? null;
   const waiting = error?.code === 'RATE_LIMITED' && waitSeconds > 0;
   const freeSeats = seats ? seats.filter((seat) => seat.status === 'free').length : null;
 

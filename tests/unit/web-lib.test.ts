@@ -130,6 +130,18 @@ describe('the server clock', () => {
     }
   });
 
+  it('follows a device clock that is corrected forward, without keeping the old offset', () => {
+    vi.setSystemTime(serverNow - 5 * 60_000); // a device 5 minutes slow
+    const clock = createServerClock();
+    for (let i = 0; i < 10; i++) {
+      vi.advanceTimersByTime(500);
+      clock.observe(new Date(serverNow + (i + 1) * 500).toUTCString(), Date.now());
+    }
+    vi.setSystemTime(serverNow + 5000); // the device clock is set right
+    clock.observe(new Date(serverNow + 5000).toUTCString(), Date.now());
+    expect(Math.abs(clock.nowMs() - (serverNow + 5000))).toBeLessThan(1000);
+  });
+
   it('ignores a missing or unreadable header, and falls back to the device clock', () => {
     vi.setSystemTime(serverNow);
     const clock = createServerClock();

@@ -2,6 +2,12 @@
 
 /** Answers kept to estimate the offset. */
 const WINDOW = 10;
+/**
+ * A new bound this far under the best one is not noise (whole-second headers and latency stay within about a second):
+ * the device clock was stepped forward, so the old bounds are wrong. An answer that was only slow also lowers the
+ * offset for a moment, which is the safe side.
+ */
+const STEP_MS = 1500;
 
 /**
  * The server's time, not the device's. A `Date` header has whole seconds, so one answer only says that the
@@ -16,7 +22,9 @@ export function createServerClock() {
     observe(dateHeader: string | null, receivedAtMs: number): void {
       const serverMs = dateHeader === null ? NaN : Date.parse(dateHeader);
       if (Number.isNaN(serverMs)) return;
-      bounds.push(serverMs - receivedAtMs);
+      const bound = serverMs - receivedAtMs;
+      if (bounds.length > 0 && Math.max(...bounds) - bound > STEP_MS) bounds.length = 0;
+      bounds.push(bound);
       if (bounds.length > WINDOW) bounds.shift();
       offsetMs = Math.max(...bounds) + 500;
     },

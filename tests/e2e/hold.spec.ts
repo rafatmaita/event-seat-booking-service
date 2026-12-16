@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { cancel, hold, me, mustHold } from '../support/api.js';
+import { cancel, confirm, hold, me, mustHold } from '../support/api.js';
 import { expireIn, rows } from '../support/db.js';
 import { expect, seatButton, signIn, test } from './fixtures.js';
 
@@ -129,4 +129,59 @@ test('a new click on Hold uses a new key', async ({ page, userName, eventId }) =
   expect(keys).toHaveLength(2);
   expect(keys[1]).not.toBe(keys[0]);
   expect(eventId).toBeTruthy();
+});
+
+test('a device clock that is corrected during a hold does not close the panel', async ({ page, userName, eventId }) => {
+  // The device is 5 minutes slow and the hold has 3 minutes left: the clock is then set right.
+  const holdId = await mustHold(eventId, userName, ['E-3-1']);
+  await expireIn(holdId, 180_000);
+  await page.clock.install({ time: Date.now() - 5 * 60_000 });
+  await signIn(page, userName);
+  await expect(page.getByTestId('countdown')).toHaveText(/^2:[45]\d$/);
+
+  await page.clock.setSystemTime(Date.now());
+  await page.waitForTimeout(3000);
+  await expect(holdPanel(page)).toBeVisible();
+  await expect(page.getByTestId('countdown')).toHaveText(/^2:[0-5]\d$/);
+  await expect(page.getByRole('button', { name: 'Confirm booking' })).toBeEnabled();
+  await expect(page.getByTestId('notice')).not.toContainText('expired');
+});
+
+test('a confirm near the deadline whose answer is lost is not shown as an expiry', async ({
+  page,
+  userName,
+  eventId,
+}) => {
+  const holdId = await mustHold(eventId, userName, ['E-4-1']);
+  await signIn(page, userName);
+  await expect(holdPanel(page)).toBeVisible();
+  await page.route('**/api/holds/*/confirm', async (route) => {
+    // The server commits the booking, but no answer ever reaches the page.
+    await route.fetch();
+    return route.abort('connectionreset');
+  });
+  await expireIn(holdId, 3000);
+  await expect(page.getByTestId('countdown')).toHaveText(/^0:0[12]$/); // the page now knows the new end
+  await page.getByRole('button', { name: 'Confirm booking' }).click();
+
+  await expect(page.getByTestId('bookings')).toContainText('E-4-1', { timeout: 10_000 });
+  await page.waitForTimeout(2000);
+  await expect(page.getByTestId('notice')).not.toContainText('expired');
+  expect((await me(userName)).body.bookings[0].seatIds).toEqual(['E-4-1']);
+});
+
+test('a hold confirmed elsewhere near its end is shown as confirmed, not expired', async ({
+  page,
+  userName,
+  eventId,
+}) => {
+  const holdId = await mustHold(eventId, userName, ['E-5-1']);
+  await signIn(page, userName);
+  await expireIn(holdId, 3000);
+  await expect(page.getByTestId('countdown')).toHaveText(/^0:0[12]$/);
+  expect((await confirm(holdId, userName)).status).toBe(200);
+
+  await expect(page.getByTestId('notice')).toContainText('Booking confirmed: E-5-1');
+  await page.waitForTimeout(2000);
+  await expect(page.getByTestId('notice')).not.toContainText('expired');
 });
