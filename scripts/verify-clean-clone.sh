@@ -15,7 +15,12 @@ EVENT=summer-concert-2027
 STARTED=0
 WORK=$(mktemp -d)
 
-log() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
+# Times are UTC, written with a Z.
+log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
+# Compose progress lines are noise; show the end of them only when a command fails.
+quiet() { "$@" >"$WORK/last.log" 2>&1 || { tail -40 "$WORK/last.log"; return 1; }; }
+# Output of the long commands, without this machine's home folder or the temporary folder.
+scrub() { sed -e "s|/private$WORK|<tmp>|g" -e "s|$WORK|<tmp>|g" -e "s|$HOME|~|g"; }
 fail() { log "FAIL: $*"; exit 1; }
 
 cleanup() {
@@ -75,11 +80,11 @@ check_stack() {
 
 if [ "$NO_CACHE" = 1 ]; then
   log "building the project images without cache"
-  docker compose build --no-cache >/dev/null
+  quiet docker compose build --no-cache
 fi
 STARTED=1
 log "docker compose up -d --wait (no .env file)"
-docker compose up -d --wait >/dev/null || fail "docker compose up -d --wait exited non-zero"
+quiet docker compose up -d --wait || fail "docker compose up -d --wait exited non-zero"
 check_stack 500
 
 log "booking one seat"
@@ -91,16 +96,18 @@ hold_id=$(echo "$held" | head -1 | sed -E 's/.*"holdId":"([^"]+)".*/\1/')
 confirmed=$(call -X POST "http://localhost:8080/holds/$hold_id/confirm")
 [ "$(echo "$confirmed" | tail -1)" = 200 ] || fail "confirm answered: $confirmed"
 [ "$(bookings)" = 1 ] || fail "expected 1 booking"
+log "booked seat A-1-1: 1 booking"
 
 log "docker compose down, then up again, keeping the volumes"
-docker compose down >/dev/null
-docker compose up -d --wait >/dev/null || fail "restart with docker compose up -d --wait exited non-zero"
+quiet docker compose down
+quiet docker compose up -d --wait || fail "restart with docker compose up -d --wait exited non-zero"
 [ "$(bookings)" = 1 ] || fail "the booking is gone after the restart"
+log "after the restart the booking is still there"
 check_stack 499
 
 log "pnpm install --frozen-lockfile"
-npx pnpm@12.29.0 install --frozen-lockfile
+npx pnpm@12.29.0 install --frozen-lockfile 2>&1 | scrub
 log "npm test"
-npm test
+npm test 2>&1 | scrub
 log "npm run load"
-npm run load
+npm run load 2>&1 | scrub
