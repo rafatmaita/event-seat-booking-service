@@ -105,7 +105,7 @@ Compose sends SIGTERM, then SIGKILL after `stop_grace_period` (proposed 30 s for
 
 ## 9. Logging
 
-JSON lines on standard output: `nestjs-pino` in the API, Pino in the workers. Every line has the instance id and a correlation id. The gateway's `X-Request-Id` becomes the `correlationId` of the outbox row, the message envelope and the worker's lines, so one request can be followed into the background. Never logged: user names, idempotency keys, request bodies, message payloads, connection strings.
+JSON lines on standard output: `nestjs-pino` in the API, Pino in the workers. Every line has the instance id. The API writes one line per request, with the gateway's `X-Request-Id` as `req.id` (a failed request is that same line, with the error class and code; it is not logged a second time). That id becomes the `correlationId` of the outbox row and the message envelope, and the worker's lines about one piece of work carry `messageId`, `type` and `correlationId`, so one request can be followed into the background. Worker lines that are not about one piece of work (start, stop, loops) have no correlation id. Never logged: user names, idempotency keys, request bodies, message payloads, connection strings.
 
 ## 10. Optional observability (not implemented)
 

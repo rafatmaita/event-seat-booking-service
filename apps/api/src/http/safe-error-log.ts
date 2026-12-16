@@ -1,6 +1,22 @@
 const SAFE_TOKEN = /^[\w.-]{1,64}$/;
 
 /**
+ * The same safe parts as an object, for the request's own log line. A failure is described there once, together with
+ * its status and time, instead of by a second line from the place that caught it.
+ */
+export function errorFields(exception: unknown): { type: string; code?: string; detail?: string; frames: string[] } {
+  const [head = 'Error', ...frames] = describeUnexpectedError(exception).split('\n');
+  const [type = 'Error', code] = head.split(' code=');
+  const detail = exception instanceof Error ? (exception as { detail?: unknown }).detail : undefined;
+  return {
+    type,
+    ...(code === undefined ? {} : { code }),
+    ...(typeof detail === 'string' ? { detail } : {}),
+    frames: frames.map((frame) => frame.trim()),
+  };
+}
+
+/**
  * The parts of an unexpected error that are safe to log: the class name, a short string code (such as a SQLSTATE or
  * ECONNRESET) and the stack frames. The message is left out on purpose, and so is the first stack line, because a
  * message can quote names or keys (for example a PostgreSQL "Key (user_id)=(...)" detail) over several lines.

@@ -5,6 +5,8 @@ import { expect } from 'vitest';
 import { env } from './env.js';
 
 export const db = new pg.Pool({ connectionString: env.databaseUrl, max: 5 });
+// A restart of PostgreSQL ends the idle clients with an error event; unhandled, it would end the test process.
+db.on('error', () => {});
 const invariantsSql = readFileSync(new URL('../invariants.sql', import.meta.url), 'utf8');
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

@@ -124,8 +124,14 @@ export async function connectBroker(options: BrokerOptions): Promise<Broker> {
     log.warn(describeError(error), 'broker connection lost, reconnecting');
   });
   connection.on('connect', () => log.info({}, 'broker connected'));
-  signal?.addEventListener('abort', () => void connection.close().catch(() => {}), { once: true });
-  if (signal?.aborted) await connection.close().catch(() => {});
+  // An abort is a deliberate close, like `close()`: without `closing` the publisher channel's close event would start a
+  // reopen loop on the closed connection that logs every second and keeps the process from ending.
+  const abort = (): Promise<void> => {
+    closing = true;
+    return connection.close().catch(() => {});
+  };
+  signal?.addEventListener('abort', () => void abort(), { once: true });
+  if (signal?.aborted) await abort();
   await connection.waitForConnect();
 
   const publish = (envelope: WorkEnvelope): Promise<'confirmed' | 'returned'> => {
