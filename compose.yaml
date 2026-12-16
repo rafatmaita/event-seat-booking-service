@@ -155,6 +155,27 @@ services:
       timeout: 3s
       retries: 5
 
+  # The page proxies /api to the gateway, so the browser only ever talks to this origin.
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        API_REWRITE_TARGET: ${API_REWRITE_TARGET:-http://gateway:8080}
+    image: event-seat-booking-web:local
+    init: true
+    restart: unless-stopped
+    networks: [edge]
+    ports: ['3000:3000']
+    depends_on:
+      gateway: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3000/']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
 networks:
   edge:
   data:

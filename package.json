@@ -9,7 +9,7 @@
   "packageManager": "pnpm@12.29.0",
   "scripts": {
     "build": "npm run generate && tsc -b",
-    "typecheck": "npm run generate && tsc -b && tsc -p tests/tsconfig.json",
+    "typecheck": "npm run generate && tsc -b && tsc -p apps/web && tsc -p tests/tsconfig.json",
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
@@ -17,7 +17,7 @@
     "test:core": "npm run build && vitest run --project core --passWithNoTests",
     "test:integration": "vitest run --project integration",
     "test:resilience": "vitest run --config vitest.resilience.config.ts --passWithNoTests",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --config tests/e2e/playwright.config.ts",
     "test": "npm run build && vitest run --project unit --project core --project integration --passWithNoTests",
     "load": "node tests/load/run.ts",
     "generate": "cd packages/database && CHECKPOINT_DISABLE=1 ./node_modules/.bin/prisma generate"
@@ -31,6 +31,7 @@
     "@booking/messaging": "workspace:*",
     "@booking/worker": "workspace:*",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
     "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
     "amqplib": "2.4.4",

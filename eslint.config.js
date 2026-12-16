@@ -5,7 +5,14 @@ const sourceFiles = ['apps/*/src/**/*.ts', 'packages/*/src/**/*.ts'];
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '.next/**', 'packages/database/src/generated/**', '.superpowers/**'],
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '**/.next/**',
+      '**/next-env.d.ts',
+      'packages/database/src/generated/**',
+      '.superpowers/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

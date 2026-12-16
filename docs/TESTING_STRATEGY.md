@@ -9,7 +9,7 @@ The acceptance table is [SPEC §10](../SPEC.md#10-acceptance). This file says ho
 | Unit | [tests/unit](../tests/unit) | Nothing running | 12 tests in 2 files | Pure rules: seat allocation order, request fingerprint, user-id decoding |
 | Integration | [tests/integration](../tests/integration) | The whole stack from `docker compose up`, plus direct access to PostgreSQL and RabbitMQ | 68 tests in 8 files | Real HTTP through the gateway, real database, real workers. T1 to T5 live here |
 | Invariants | [tests/invariants.sql](../tests/invariants.sql) | A database | Run after tests | Every returned row is a violation; zero rows expected |
-| End-to-end browser | Not written | Playwright (SPEC §9) | 0 | Page behaviour, Arabic layout, freshness |
+| End-to-end browser | [tests/e2e](../tests/e2e) | Playwright 1.66.0 (Chromium) against the page at :3000 | 6 (H01) | Page behaviour, Arabic layout, freshness |
 | Load | Not written | The stack | 0 | 1,000 users; see [docs/PERFORMANCE_STRATEGY.md](PERFORMANCE_STRATEGY.md) |
 
 The runner is Vitest (D1). [vitest.config.ts](../vitest.config.ts) has two projects, `unit` and `integration`. The integration project turns file parallelism off, because T3 kills and restarts the shared workers and no other file may run meanwhile. Vitest's documentation lists `fileParallelism` as a per-project setting (checked 2026-12-15).
