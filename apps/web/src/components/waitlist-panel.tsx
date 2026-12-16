@@ -38,6 +38,10 @@ export function WaitlistPanel({ entries, busy, joining, onJoin, onLeave }: Props
     const gone = leaving.current;
     if (busy || !gone || entries.some((entry) => entry.entryId === gone.entryId)) return;
     leaving.current = null;
+    // Only if the focus was lost with the button. Someone who has moved on to a seat or a field keeps it.
+    const active = document.activeElement;
+    const lost = !active || active === document.body || list.current?.contains(active);
+    if (!lost) return;
     const buttons = list.current?.querySelectorAll('button') ?? [];
     (buttons[Math.min(gone.index, buttons.length - 1)] ?? sectionSelect.current)?.focus();
   }, [entries, busy]);

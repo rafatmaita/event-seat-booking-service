@@ -33,9 +33,12 @@ export function SelectionPanel({
   onHold,
 }: Props) {
   const { t, tf } = useI18n();
+  // The answer to a failed Hold stays with the panel even when the refresh dropped every seat that was chosen
+  // (a taken seat is no longer a choice), or the reason would leave the screen with the seats.
+  const showsAnswer = error !== null || waitSeconds > 0;
   return (
     <section
-      className={`panel selection${selected.size > 0 ? ' selection-sticky' : ''}`}
+      className={`panel selection${selected.size > 0 || showsAnswer ? ' selection-sticky' : ''}`}
       data-testid="selection"
       aria-live="polite"
     >
@@ -53,7 +56,7 @@ export function SelectionPanel({
         </p>
       )}
       {limitReached && <p className="field-error">{tf('selectionLimit', { max: MAX_SEATS_PER_HOLD })}</p>}
-      {selected.size > 0 && <ErrorEcho error={error} waitSeconds={waitSeconds} />}
+      <ErrorEcho error={error} waitSeconds={waitSeconds} />
       <p>
         <button type="button" className="primary" disabled={selected.size === 0 || blocked} onClick={onHold}>
           {holding ? t.holdBusy : t.holdButton}

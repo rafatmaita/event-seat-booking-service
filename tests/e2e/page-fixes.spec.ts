@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import type { Locator, Page } from '@playwright/test';
-import { joinWaitlist, me, mustHold, newUser } from '../support/api.js';
+import { hold, joinWaitlist, me, mustHold, newUser } from '../support/api.js';
 import { expect, seatButton, signIn, test } from './fixtures.js';
 
 const holdButton = (page: Page) => page.getByRole('button', { name: /^(Hold seats|Holding…)$/ });
@@ -248,6 +248,42 @@ test.describe('the page on a phone', () => {
     });
   }
 
+  test('a real 409 stays on screen after the refresh has dropped the taken seat', async ({
+    page,
+    userName,
+    eventId,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    // The seat polls show the map as it was until the 409 has come, so the rival's hold is not yet seen by the page.
+    let frozen: { status: number; body: Buffer; headers: Record<string, string> } | null = null;
+    let release = false;
+    await page.route('**/api/events/*/seats*', async (route) => {
+      const headers = { ...route.request().headers() };
+      delete headers['if-none-match'];
+      const url = route
+        .request()
+        .url()
+        .replace(/\/events\/[^/]+\/seats/, `/events/${eventId}/seats`);
+      const response = await route.fetch({ url, headers });
+      if (release) return route.fulfill({ response });
+      frozen ??= { status: response.status(), body: await response.body(), headers: response.headers() };
+      return route.fulfill(frozen);
+    });
+    await signIn(page, userName);
+    await seatButton(page, 'A-1-1', 'free').click();
+    expect((await hold(eventId, newUser('rival'), ['A-1-1'])).status).toBe(201);
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await holdButton(page).click();
+    const echo = page.getByTestId('selection').getByTestId('hold-answer');
+    await expect(echo).toBeInViewport();
+    release = true;
+    await expect(seatButton(page, 'A-1-1', 'held')).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByTestId('selection')).toContainText('Choose up to');
+    await expect(echo).toBeInViewport();
+    await page.waitForTimeout(2_500);
+    await expect(echo).toBeInViewport();
+  });
+
   test('Tab from the map to Hold does not scroll the page', async ({ page, userName }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await signIn(page, userName);
@@ -424,6 +460,30 @@ test.describe('after Leave waitlist', () => {
     await leave.first().click();
     await expect(leave).toHaveCount(1);
     await expect(leave.first()).toBeFocused({ timeout: 8_000 });
+  });
+
+  test('focus stays on a seat chosen while Leave was still on its way', async ({ page, userName, eventId }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await joinWaitlist(eventId, userName, 'B', 1);
+    await joinWaitlist(eventId, userName, 'C', 1);
+    await page.route('**/api/waitlist/*', async (route) => {
+      if (route.request().method() !== 'DELETE') return route.fallback();
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 1800));
+      return route.fulfill({ response });
+    });
+    await signIn(page, userName);
+    const leave = page.getByRole('button', { name: /^Leave waitlist/ });
+    await expect(leave).toHaveCount(2);
+    await leave.first().click();
+    const seat = seatButton(page, 'A-1-1', 'free');
+    await seat.focus();
+    await expect(seat).toBeFocused();
+    const scrollY = await page.evaluate(() => window.scrollY);
+    await expect(leave).toHaveCount(1, { timeout: 8_000 });
+    await page.waitForTimeout(500);
+    await expect(seat).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
   });
 
   test('focus still moves when the answer to Leave is lost', async ({ page, userName, eventId }) => {
