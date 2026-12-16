@@ -291,12 +291,15 @@ test.describe('the page on a phone', () => {
     await page.evaluate(() => window.scrollTo(0, 330));
     await page.locator('[data-seat="A-1-1"]').focus();
     const before = await page.evaluate(() => window.scrollY);
-    for (let press = 0; press < 6; press++) {
+    let reached = false;
+    for (let press = 0; press < 6 && !reached; press++) {
       await page.keyboard.press('Tab');
       expect(await page.evaluate(() => window.scrollY)).toBe(before);
-      if (await holdButton(page).evaluate((element) => element === document.activeElement)) return;
+      reached = await holdButton(page).evaluate((element) => element === document.activeElement);
     }
-    throw new Error('Hold never took the focus');
+    // The page's own route handler may still be answering a poll: wait for it, or it runs on after the test.
+    await page.unrouteAll({ behavior: 'wait' });
+    expect(reached, 'Hold never took the focus').toBe(true);
   });
 
   test('the last content is not covered at the end of the page', async ({ page, userName }) => {

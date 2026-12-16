@@ -103,6 +103,10 @@ test('a lost answer does not create a second hold', async ({ page, userName, eve
   await page.getByRole('button', { name: 'Hold seats' }).click();
 
   await expect(holdPanel(page)).toContainText('E-1-1', { timeout: 8000 });
+  // Exactly two requests: the lost one and its replay. Read only once the second has been sent, then wait longer than
+  // the pause before a further retry (1 s) to prove that no third one follows.
+  await expect.poll(() => keys.length).toBe(2);
+  await page.waitForTimeout(2500);
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);

@@ -26,7 +26,7 @@ function Offer({ hold, now }: { hold: ActiveHoldDto; now: () => number }) {
       <p>
         <strong>
           <Fill text={plural('offerReady', hold.seatIds.length)} slot="seats">
-            <SeatList ids={hold.seatIds} prose />
+            <SeatList ids={hold.seatIds} />
           </Fill>
         </strong>
       </p>

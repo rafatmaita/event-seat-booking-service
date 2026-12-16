@@ -83,9 +83,9 @@ test('a user named سلمى can hold and confirm', async ({ page, eventId }) => 
   await seatButton(page, 'A-3-3', 'متاح').click();
   await seatButton(page, 'A-3-4', 'متاح').click();
   await page.getByRole('button', { name: ar.holdButton }).click();
-  await expect(page.getByTestId('your-hold')).toContainText('A-3-3, A-3-4');
+  await expect(page.getByTestId('your-hold')).toContainText('A-3-3، A-3-4');
   await page.getByRole('button', { name: ar.holdConfirm }).click();
-  await expect(page.getByTestId('bookings')).toContainText('A-3-3, A-3-4');
+  await expect(page.getByTestId('bookings')).toContainText('A-3-3، A-3-4');
   expect((await me('سلمى')).body.bookings.some((b: { seatIds: string[] }) => b.seatIds.includes('A-3-3'))).toBe(true);
 });
 
@@ -102,7 +102,7 @@ test('switching the language keeps the name, the selection and the hold', async 
   await toArabic(page);
   await expect(page.getByText(userName)).toBeVisible();
   await expect(page.getByTestId('selection')).toContainText('C-2-1');
-  await expect(page.getByTestId('your-hold')).toContainText('C-1-1, C-1-2');
+  await expect(page.getByTestId('your-hold')).toContainText('C-1-1، C-1-2');
   expect(before).toMatch(/^\d+:\d\d$/);
 
   await page.getByRole('button', { name: 'English' }).click();
@@ -127,15 +127,15 @@ test('the page works with the keyboard only', async ({ page, userName }) => {
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Space');
-  await expect(page.getByTestId('selection')).toContainText('A-1-1, A-1-2');
+  await expect(page.getByTestId('selection')).toContainText('A-1-1، A-1-2');
 
   await focus(page.getByRole('button', { name: ar.holdButton }), 'Shift+Tab');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('your-hold')).toContainText('A-1-1, A-1-2');
+  await expect(page.getByTestId('your-hold')).toContainText('A-1-1، A-1-2');
 
   await focus(page.getByRole('button', { name: ar.holdConfirm }), 'Shift+Tab');
   await page.keyboard.press('Space');
-  await expect(page.getByTestId('bookings')).toContainText('A-1-1, A-1-2');
+  await expect(page.getByTestId('bookings')).toContainText('A-1-1، A-1-2');
 });
 
 /** The left (or right) edge of the first occurrence of `needle` in the text of `root`, as drawn on screen. */
@@ -207,7 +207,7 @@ test('the list of taken seats follows the words that introduce it', async ({ pag
   await seatButton(page, 'B-4-7', 'متاح').click();
   await page.getByRole('button', { name: ar.holdButton }).click();
   const alert = page.getByTestId('error').getByRole('alert');
-  await expect(alert).toContainText('B-4-7, B-4-8');
+  await expect(alert).toContainText('B-4-7، B-4-8');
   // Right to left: "not available" is drawn to the right of the ids it introduces.
   const word = await drawnX(alert, 'غير', 'right');
   const ids = await drawnX(alert, 'B-4-7', 'right');
