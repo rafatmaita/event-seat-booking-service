@@ -138,7 +138,7 @@ test('the page works with the keyboard only', async ({ page, userName }) => {
   await expect(page.getByTestId('bookings')).toContainText('A-1-1, A-1-2');
 });
 
-/** Left edge of the first occurrence of `needle` in the text of `root`, as drawn on screen. */
+/** The left (or right) edge of the first occurrence of `needle` in the text of `root`, as drawn on screen. */
 async function drawnX(root: Locator, needle: string, edge: 'left' | 'right' = 'left'): Promise<number> {
   return root.evaluate(
     (element, args) => {

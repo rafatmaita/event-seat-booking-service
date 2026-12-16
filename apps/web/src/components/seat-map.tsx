@@ -2,7 +2,7 @@
 
 import type { SeatDto, Section } from '@booking/contracts';
 import { SECTIONS } from '@booking/contracts';
-import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '../i18n/context';
 import { directionOf, type Messages } from '../i18n/index';
 
@@ -61,6 +61,7 @@ interface Props {
 export function SeatMap({ seats, selected, onToggle }: Props) {
   const { t, tf, locale } = useI18n();
   const mapRef = useRef<HTMLDivElement>(null);
+  const hintId = useId();
   const [roving, setRoving] = useState<string | null>(null);
 
   // Section, then row, then seat: the order of the API (SPEC section 6).
@@ -91,55 +92,61 @@ export function SeatMap({ seats, selected, onToggle }: Props) {
   }
 
   return (
-    <div
-      ref={mapRef}
-      className="seat-map"
-      data-testid="seat-map"
-      role="group"
-      aria-label={t.seatMapLabel}
-      // The venue plan has seat 1 on the left in every language.
-      dir="ltr"
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-      onFocus={(event) => {
-        const id = (event.target as HTMLElement).dataset['seat'];
-        if (id) setRoving(id);
-      }}
-    >
-      <div className="stage" aria-hidden="true">
-        {t.stage}
+    <>
+      <p id={hintId} className="muted map-hint">
+        {t.seatMapHint}
+      </p>
+      <div
+        ref={mapRef}
+        className="seat-map"
+        data-testid="seat-map"
+        role="group"
+        aria-label={t.seatMapLabel}
+        aria-describedby={hintId}
+        // The venue plan has seat 1 on the left in every language.
+        dir="ltr"
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        onFocus={(event) => {
+          const id = (event.target as HTMLElement).dataset['seat'];
+          if (id) setRoving(id);
+        }}
+      >
+        <div className="stage" aria-hidden="true">
+          {t.stage}
+        </div>
+        <div className="sections">
+          {SECTIONS.map((section) => (
+            <section key={section} className="section" aria-labelledby={`section-${section}`}>
+              <h3 id={`section-${section}`} dir={directionOf(locale)}>
+                {tf('sectionLabel', { section })}
+              </h3>
+              {[...(grouped.get(section) ?? [])].map(([row, entries]) => (
+                <div key={row} className="seat-row">
+                  <span className="row-number" aria-hidden="true">
+                    {row}
+                  </span>
+                  {entries.map(({ seat, index }) => {
+                    const isSelected = selected.has(seat.seatId);
+                    return (
+                      <Seat
+                        key={seat.seatId}
+                        seat={seat}
+                        index={index}
+                        selected={isSelected}
+                        tabbable={seat.seatId === tabbableId}
+                        statusText={t[STATUS_KEY[isSelected ? 'selected' : seat.status]]}
+                        onToggle={stableToggle}
+                      />
+                    );
+                  })}
+                </div>
+              ))}
+            </section>
+          ))}
+        </div>
       </div>
-      <div className="sections">
-        {SECTIONS.map((section) => (
-          <section key={section} className="section" aria-labelledby={`section-${section}`}>
-            <h3 id={`section-${section}`} dir={directionOf(locale)}>
-              {tf('sectionLabel', { section })}
-            </h3>
-            {[...(grouped.get(section) ?? [])].map(([row, entries]) => (
-              <div key={row} className="seat-row">
-                <span className="row-number" aria-hidden="true">
-                  {row}
-                </span>
-                {entries.map(({ seat, index }) => {
-                  const isSelected = selected.has(seat.seatId);
-                  return (
-                    <Seat
-                      key={seat.seatId}
-                      seat={seat}
-                      index={index}
-                      selected={isSelected}
-                      tabbable={seat.seatId === tabbableId}
-                      statusText={t[STATUS_KEY[isSelected ? 'selected' : seat.status]]}
-                      onToggle={stableToggle}
-                    />
-                  );
-                })}
-              </div>
-            ))}
-          </section>
-        ))}
-      </div>
-    </div>
+    </>
   );
 }
 

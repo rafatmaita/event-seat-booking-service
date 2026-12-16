@@ -26,8 +26,8 @@ export const formatClock = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 /**
- * The visible time is hidden from screen readers (`aria-hidden`), which would otherwise announce every second.
- * The panel says the end time once, and `role="timer"` keeps the element out of live announcements.
+ * The ticking time is a `role="timer"` with `aria-live="off"`: a timer is not announced when it changes, so a screen
+ * reader does not read every second. The panel says the end time once, in text, and one minute left in a status.
  */
 export function Countdown({
   seconds,

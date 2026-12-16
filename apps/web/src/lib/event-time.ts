@@ -21,15 +21,26 @@ function parts(instant: Date, zone: string, locale: Locale) {
 }
 
 /**
- * "Sun 20 June, 21:00 (Asia/Amman 20:00)": the start in the viewer's zone, then the event's zone and clock.
- * The event's day is added only when it differs from the viewer's.
+ * "Sun 20 June, 21:00 (Asia/Amman 20:00)" in two pieces: the start in the viewer's zone, then the event's zone and
+ * clock in brackets. The page draws the bracket as one unbreakable, isolated piece. The event's day is added only
+ * when it differs from the viewer's.
  */
-export function formatEventTime(startsAt: string, eventZone: string, viewerZone: string, locale: Locale): string {
+export function eventTimeParts(
+  startsAt: string,
+  eventZone: string,
+  viewerZone: string,
+  locale: Locale,
+): { start: string; zone: string } {
   const instant = new Date(startsAt);
   const viewer = parts(instant, viewerZone, locale);
-  const head = `${viewer.day}${COMMA[locale]} ${viewer.time}`;
-  if (viewerZone === eventZone) return `${head} (${eventZone})`;
+  const start = `${viewer.day}${COMMA[locale]} ${viewer.time}`;
+  if (viewerZone === eventZone) return { start, zone: `(${eventZone})` };
   const event = parts(instant, eventZone, locale);
   const eventClock = event.day === viewer.day ? event.time : `${event.day}${COMMA[locale]} ${event.time}`;
-  return `${head} (${eventZone} ${eventClock})`;
+  return { start, zone: `(${eventZone} ${eventClock})` };
+}
+
+export function formatEventTime(startsAt: string, eventZone: string, viewerZone: string, locale: Locale): string {
+  const { start, zone } = eventTimeParts(startsAt, eventZone, viewerZone, locale);
+  return `${start} ${zone}`;
 }

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ERROR_CODES, isValidIdempotencyKey } from '../../packages/contracts/src/index.js';
 import { ar, arPlurals } from '../../apps/web/src/i18n/ar.js';
@@ -7,7 +9,7 @@ import { errorMessageKey } from '../../apps/web/src/i18n/error-key.js';
 import { createServerClock } from '../../apps/web/src/lib/server-clock.js';
 import { createUserAction } from '../../apps/web/src/lib/user-action.js';
 import { parseUserId } from '../../packages/contracts/src/user-id.js';
-import { formatEventTime } from '../../apps/web/src/lib/event-time.js';
+import { eventTimeParts, formatEventTime } from '../../apps/web/src/lib/event-time.js';
 import { createPoller } from '../../apps/web/src/lib/polling.js';
 import { encodeUserId } from '../../apps/web/src/lib/user-name.js';
 
@@ -210,5 +212,43 @@ describe('phrases with a number', () => {
   });
   it('a placeholder other than the count is left for the caller', () => {
     expect(pluralText(enPlurals.offerReady, 'en', 2)).toContain('{seats}');
+  });
+});
+
+describe('the copy of the page', () => {
+  it('a cancelled hold says only that it is cancelled: the seats may go to the next person in line', () => {
+    expect(en.noticeCancelled).toBe('Hold cancelled.');
+    expect(ar.noticeCancelled).not.toContain('متاحة');
+  });
+
+  it('every Arabic offer says that the seats are held for a while, not booked', () => {
+    for (const [form, text] of Object.entries(arPlurals.offerReady)) expect(text, form).toContain('مؤقتًا');
+  });
+
+  it('every message is used somewhere on the page', () => {
+    const files = (folder: string): string[] =>
+      readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? files(join(folder, entry.name)) : [join(folder, entry.name)],
+      );
+    const root = join(__dirname, '../../apps/web/src');
+    const source = files(root)
+      .filter((file) => /\.tsx?$/.test(file) && !/i18n\/(en|ar)\.ts$/.test(file))
+      .map((file) => readFileSync(file, 'utf8'))
+      .join('\n');
+    // Error messages are looked up by code, so they are covered by the test of every error code.
+    const unused = Object.keys(en).filter(
+      (key) => !key.startsWith('error_') && !new RegExp(`\\b${key}\\b`).test(source),
+    );
+    expect(unused).toEqual([]);
+  });
+
+  it('the event time comes in two pieces, the start and the bracket, that join to the full text', () => {
+    const startsAt = '2027-06-20T17:00:00Z';
+    expect(eventTimeParts(startsAt, 'Asia/Amman', 'Asia/Dubai', 'en')).toEqual({
+      start: 'Sun 20 June, 21:00',
+      zone: '(Asia/Amman 20:00)',
+    });
+    expect(eventTimeParts(startsAt, 'Asia/Amman', 'Asia/Amman', 'en').zone).toBe('(Asia/Amman)');
+    expect(`${eventTimeParts(startsAt, 'Asia/Amman', 'Asia/Dubai', 'ar').zone}`).toMatch(/^\(Asia\/Amman \d\d:\d\d\)$/);
   });
 });
