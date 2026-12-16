@@ -365,3 +365,29 @@ button.link {
     transition: background-color 0.15s;
   }
 }
+
+.notice-error {
+  background: #fbe4e1;
+  border-color: #9b1c1c;
+}
+
+.notice-error p {
+  margin: 0.2rem 0 0;
+  font-weight: 600;
+}
+
+.countdown {
+  margin: 0.4rem 0;
+}
+
+.countdown-time {
+  font-family: var(--serif);
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel ul {
+  margin: 0.2rem 0;
+  padding-inline-start: 1.2rem;
+}

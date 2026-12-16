@@ -727,7 +727,7 @@ export function createPoller(task: (signal: AbortSignal) => Promise<void>, inter
 
 ### H02: Hold, countdown, confirm, cancel, bookings and errors
 
-**Priority** P0 · **Depends on** H01 · **Covers** SPEC §8 (hold, bookings, errors); R5, R6, R8, R9 in the client · **Status:** planned
+**Priority** P0 · **Depends on** H01 · **Covers** SPEC §8 (hold, bookings, errors); R5, R6, R8, R9 in the client · **Status:** tested
 
 **Files**
 - Create: `apps/web/src/components/{hold-panel,countdown,bookings-list,error-message}.tsx`, `apps/web/src/lib/{server-clock,user-action}.ts`
@@ -740,8 +740,8 @@ export function createServerClock(): { observe(dateHeader: string | null, receiv
 export function createUserAction(): { key: string };   // one key per click; reused only to retry that click after a network failure
 ```
 
-- [ ] Add to `web-lib.test.ts`: `the server clock corrects a wrong device clock`: a device 5 minutes slow observes the server's `Date` header; `nowMs()` is within 1 s of the server.
-- [ ] Write `tests/e2e/hold.spec.ts`:
+- [x] Add to `web-lib.test.ts`: `the server clock corrects a wrong device clock`: a device 5 minutes slow observes the server's `Date` header; `nowMs()` is within 1 s of the server.
+- [x] Write `tests/e2e/hold.spec.ts`:
   - `hold, see the countdown, confirm, and find the seats under bookings`
   - `cancel frees the seats`
   - `the countdown follows the server, not the device`: set the browser clock 5 minutes slow with Playwright's clock; the countdown starts between 9:50 and 10:00.
@@ -749,10 +749,10 @@ export function createUserAction(): { key: string };   // one key per click; reu
   - `after a 429 the wait counts down`: use up the limit through the API, press Hold; a message with decreasing seconds appears and Hold is disabled until it ends.
   - `a lost answer does not create a second hold`: the first hold request reaches the server but its response is dropped; after the retry there is one hold, and both requests carried the same key.
   - `every error code has a message in both languages`: a unit test over `ERROR_CODES`.
-- [ ] Run `npm run test:e2e -- hold`. Expected: fails.
-- [ ] Implement. At zero, disable Confirm and refresh at once; the server still decides.
-- [ ] `UP`, run unit and `hold` tests. Expected: pass.
-- [ ] Commit: `feat: hold, confirm and cancel seats from the page`
+- [x] Run `npm run test:e2e -- hold`. Expected: fails.
+- [x] Implement. At zero, disable Confirm and refresh at once; the server still decides.
+- [x] `UP`, run unit and `hold` tests. Expected: pass.
+- [x] Commit: `feat: hold, confirm and cancel seats from the page`
 
 ### H03: Waitlist, offers and Arabic
 

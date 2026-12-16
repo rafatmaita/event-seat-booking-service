@@ -3,8 +3,8 @@ import { en } from './en';
 
 export type Locale = 'en' | 'ar';
 export const LOCALE_COOKIE = 'locale';
-/** A missing Arabic key is a type error. */
-export type Messages = { readonly [K in keyof typeof en]: string };
+export type { Messages } from './messages-type';
+import type { Messages } from './messages-type';
 
 const dictionaries: Record<Locale, Messages> = { en, ar };
 
@@ -16,3 +16,5 @@ export const directionOf = (locale: Locale): 'ltr' | 'rtl' => (locale === 'ar' ?
 export function format(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => String(values[key] ?? match));
 }
+
+export { errorMessageKey } from './error-key';
