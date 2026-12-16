@@ -144,6 +144,15 @@ describe('requests the gateway refuses itself', () => {
     expectGatewayJson(response, 400);
   });
 
+  it('headers that each fit one Nginx buffer but together pass Node\'s 16 KB are a JSON 400, not an empty 431 from Node', async () => {
+    const big = 'a'.repeat(7000);
+    const response = await request('GET', '/me', {
+      user: newUser('hdr'),
+      headers: { 'X-A': big, 'X-B': big, 'X-C': big },
+    });
+    expectGatewayJson(response, 400);
+  });
+
   it('the internal error location is not reachable from outside: a JSON 404', async () => {
     expectGatewayJson(await request('GET', '/_bad_request', { user: newUser('internal') }), 404);
   });

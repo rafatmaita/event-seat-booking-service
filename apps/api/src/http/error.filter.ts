@@ -26,7 +26,8 @@ export class ErrorFilter implements ExceptionFilter {
         ? sendError(res, new ApiError(404, 'INVALID_REQUEST', 'Unknown path'))
         : sendError(res, new ApiError(400, 'INVALID_REQUEST', 'Invalid request'));
     }
-    // The request logger writes the one line of this failure, from `res.err` (see logging.ts); nothing is logged here.
+    // The request logger writes the one line of this failure, from `res.err` (see logging.ts). `failed` writes it itself
+    // only when the client has already left and that line is gone.
     failed(req, res, exception, isTemporaryDatabaseError(exception) ? 503 : 500);
     // A timeout or a lost connection is the database's problem, not a bug: the client may try again (SPEC section 6).
     if (isTemporaryDatabaseError(exception)) {
@@ -44,7 +45,10 @@ export class ErrorFilter implements ExceptionFilter {
 function failed(req: Request, res: Response, error: unknown, status: number): void {
   if (res.closed || res.destroyed || res.writableFinished) {
     const log = (req as { log?: Record<'info' | 'warn' | 'error', (fields: object, message: string) => void> }).log;
-    log?.[logLevelOf(status, error)]({ err: error }, 'request failed after the client left');
+    // The status the client would have got, so that this line reads like a normal one. The response itself never sent
+    // headers, which the serializer would show as a null status.
+    const answer = { statusCode: status, headersSent: true };
+    log?.[logLevelOf(status, error)]({ err: error, res: answer }, 'request failed after the client left');
     return;
   }
   (res as { err?: unknown }).err = error;

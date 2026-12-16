@@ -37,6 +37,7 @@ export function toResponse<T>(
 
 /** Sends an answer made by `toResponse`: a 204 has no body and no content type. */
 export function sendStored(res: Response, answer: StoredResponse): void {
+  if (res.headersSent) return; // the request deadline already answered 503; the late result of the handler is dropped
   if (answer.status === 204) res.status(204).end();
   else res.status(answer.status).type('application/json').send(answer.body);
 }

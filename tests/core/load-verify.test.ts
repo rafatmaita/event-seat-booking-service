@@ -90,4 +90,27 @@ describe('load verify can fail', () => {
     expect(check.doubleBookings).toBe(1);
     expect(check.violations.map((v) => v.violation)).toContain('R1_seat_booked_twice');
   });
+
+  it('flags more booked seats than the event was made with (500 for an event the load run created)', async () => {
+    const first = await confirmedBooking('u1', 'A-1-1');
+    const second = await confirmedBooking('u2', 'A-1-2');
+    await client.query(`UPDATE seats SET state = 'booked', booking_id = $2 WHERE event_id = $1 AND seat_id = 'A-1-1'`, [
+      eventId,
+      first,
+    ]);
+    await client.query(`UPDATE seats SET state = 'booked', booking_id = $2 WHERE event_id = $1 AND seat_id = 'A-1-2'`, [
+      eventId,
+      second,
+    ]);
+    expect((await verify(client, eventId, [], 2)).violations).toEqual([]);
+    expect((await verify(client, eventId, [], 1)).violations.map((v) => v.violation)).toContain(
+      'more_booked_seats_than_seats',
+    );
+  });
+
+  it('flags an event that has other than the expected number of seats', async () => {
+    expect((await verify(client, eventId, [], 500)).violations.map((v) => v.violation)).toContain(
+      'seat_count_differs_from_expected',
+    );
+  });
 });

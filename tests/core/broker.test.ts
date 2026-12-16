@@ -128,4 +128,47 @@ describe('connectBroker', () => {
       await broker.close();
     }
   });
+  it('is not ready while the broker has blocked the connection (resource alarm), and ready again after', async () => {
+    const [host, port] = [new URL(env.amqpUrl).hostname, Number(new URL(env.amqpUrl).port)];
+    const clients: net.Socket[] = [];
+    const server = net.createServer((socket) => {
+      clients.push(socket);
+      const upstream = net.connect(port, host);
+      socket.pipe(upstream).pipe(socket);
+      socket.on('error', () => upstream.destroy());
+      upstream.on('error', () => socket.destroy());
+      socket.on('close', () => upstream.destroy());
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = new URL(env.amqpUrl);
+    url.hostname = '127.0.0.1';
+    url.port = String((server.address() as AddressInfo).port);
+
+    // connection.blocked (class 10, method 60) with a reason, and connection.unblocked (method 61): frames on channel 0.
+    const frame = (method: number, args: Buffer): Buffer => {
+      const payload = Buffer.concat([Buffer.from([0, 10, 0, method]), args]);
+      const header = Buffer.alloc(7);
+      header.writeUInt8(1, 0);
+      header.writeUInt32BE(payload.length, 3);
+      return Buffer.concat([header, payload, Buffer.from([0xce])]);
+    };
+    const reason = Buffer.from('low on disk space');
+    const blocked = frame(60, Buffer.concat([Buffer.from([reason.length]), reason]));
+    const unblocked = frame(61, Buffer.alloc(0));
+
+    const before = lines.length;
+    const broker = await connectBroker({ url: url.toString(), log });
+    try {
+      await until(() => broker.ready(), 'the publisher channel');
+      clients.at(-1)?.write(blocked);
+      await until(() => !broker.ready(), 'ready() to turn false after connection.blocked');
+      expect(lines.slice(before).some((line) => line.message.includes('blocked'))).toBe(true);
+      clients.at(-1)?.write(unblocked);
+      await until(() => broker.ready(), 'ready() to turn true after connection.unblocked');
+      expect(await broker.publisher.publish(envelope())).toBe('confirmed');
+    } finally {
+      await broker.close();
+      server.close();
+    }
+  });
 });

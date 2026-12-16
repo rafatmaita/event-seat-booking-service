@@ -18,6 +18,15 @@ describe('isTemporaryDatabaseError', () => {
     ['pool timeout', Object.assign(new Error('Timed out fetching a connection'), { code: 'P2024' })],
     ['transaction timeout', Object.assign(new Error('Transaction API error'), { code: 'P2028' })],
     ['connection reset', Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })],
+    [
+      'host unreachable',
+      Object.assign(new Error('connect EHOSTUNREACH'), { code: 'EHOSTUNREACH', syscall: 'connect' }),
+    ],
+    ['host down', Object.assign(new Error('connect EHOSTDOWN'), { code: 'EHOSTDOWN', syscall: 'connect' })],
+    [
+      'network unreachable',
+      Object.assign(new Error('connect ENETUNREACH'), { code: 'ENETUNREACH', syscall: 'connect' }),
+    ],
     ['lost connection without any code', new Error('Client has encountered a connection error and is not queryable')],
     ['pg reports a terminated connection', new Error('Connection terminated unexpectedly')],
     ['wrapped in another error', new Error('outer', { cause: new Error('Connection terminated unexpectedly') })],
@@ -47,6 +56,22 @@ describe('isDeadlockError', () => {
     expect(
       isDeadlockError(new Error('outer', { cause: prismaRawQueryFailed({ kind: 'postgres', code: '40P01' }) })),
     ).toBe(true);
+  });
+
+  it('finds the deadlock in the shape the pinned pg adapter really produces', () => {
+    // @prisma/adapter-pg 7.10.1 keeps the SQLSTATE in originalCode and has no `code` (mapDriverError).
+    const deadlock = { originalCode: '40P01', originalMessage: 'deadlock detected', kind: 'TransactionWriteConflict' };
+    expect(isDeadlockError(prismaRawQueryFailed(deadlock))).toBe(true);
+    expect(isTemporaryDatabaseError(prismaRawQueryFailed(deadlock))).toBe(true);
+  });
+
+  it('does not take a serialization failure for a deadlock, though the adapter gives both the same kind', () => {
+    const serialization = {
+      originalCode: '40001',
+      originalMessage: 'could not serialize',
+      kind: 'TransactionWriteConflict',
+    };
+    expect(isDeadlockError(prismaRawQueryFailed(serialization))).toBe(false);
   });
 
   it('is false for other temporary errors', () => {

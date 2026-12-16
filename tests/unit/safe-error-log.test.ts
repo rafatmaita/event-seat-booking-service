@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { describeUnexpectedError } from '../../apps/api/src/http/safe-error-log.js';
+import { errorFields, describeUnexpectedError } from '../../apps/api/src/http/safe-error-log.js';
+import { RateLimiterUnavailable } from '../../apps/api/src/rate-limit/rate-limiter-unavailable.js';
 import { describePoolError } from '../../packages/database/src/pool-error.js';
 
 describe('describeUnexpectedError: what an unexpected error may write to the log', () => {
@@ -41,5 +42,22 @@ describe('describePoolError: what the database pool may write to the log', () =>
   });
   it('copes with a value that is not an error', () => {
     expect(describePoolError('alice')).not.toContain('alice');
+  });
+});
+
+describe('errorFields: the detail of an error', () => {
+  it('is never copied from a raw database error, whose detail names users and keys', () => {
+    const error = Object.assign(new Error('duplicate key'), {
+      code: '23505',
+      detail: 'Key (user_id, key)=(alice, k-123) already exists.',
+    });
+    const fields = errorFields(error);
+    expect(fields).not.toHaveProperty('detail');
+    expect(JSON.stringify(fields)).not.toContain('alice');
+  });
+
+  it('is copied from the limiter own error, which describeRedisFailure made safe', () => {
+    const error = new RateLimiterUnavailable('ReplyError redis=WRONGTYPE', { cause: new Error('x') });
+    expect(errorFields(error)).toMatchObject({ type: 'RateLimiterUnavailable', detail: 'ReplyError redis=WRONGTYPE' });
   });
 });

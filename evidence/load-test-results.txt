@@ -6,8 +6,12 @@
 #
 # Target (SPEC section 10): p95 under 500 ms during the load run. RESULT: MISSED ON SOME RUNS. Of the 15 runs with the
 # final script below, 11 are under 500 ms and 4 are over (555 ms in the run that was also being sampled, then 2084,
-# 3451 and 3380 ms). The cause is measured below (slow WAL flushes of the host's storage while writes are serialised
-# by the event lock), not a fault in the bookings: zero double bookings in every run, and every run exited 0.
+# 3451 and 3380 ms). The cause was MEASURED for two of the slow runs (the 2084 and 3451 ms runs of the diagnosis below:
+# slow WAL flushes of the host's storage while writes are serialised by the event lock). For the other slow runs (555 and
+# 3380 ms) it is INFERRED from the same pattern, not measured. It is not a fault in the bookings: zero double bookings in
+# every run, and every run exited 0.
+# Kept in full: series A, S1 and series B. Kept as p95 lines only (the rest of their output was not saved): the
+# exploratory runs and the eight diagnosis runs.
 
 ## Setup
 Machine: Apple M5, 10 cores, 24 GB RAM, macOS 27.2.1, Docker Desktop (engine 29.8.2, linux/arm64 VM with 10 CPUs and 7.75 GiB).
@@ -793,6 +797,189 @@ again). Without load, one hold takes 22 ms and one confirm 16 ms at the client (
 None made. The measurements show the bottleneck is the commit flush of the host storage under the single event lock,
 not a query, an index, CPU or the application. The options that would hide it (synchronous_commit=off, a bigger API pool)
 either risk losing a confirmed booking on a crash or only move the queue, so they were not applied. A bigger pool would
-keep seat-map reads fast, but the hold and confirm requests, one third of all requests, would stay slow, so p95 would
-not change. Nothing in production code or in compose.yaml was changed for the load run.
+keep seat-map reads fast, but the hold and confirm requests, about a third of all requests (32% to 40% in the runs above),
+would stay slow; by that reasoning p95 would not change. This was not tried. Nothing in production code or in compose.yaml was changed for the load run.
 Re-run after the (non)change: series B above and `npm test`: 50 files, 329 tests passed.
+
+
+==============================================================================================================
+K02: runs on the final code of task K02 (the code of the commit "chore: add CI checks and fix review findings")
+==============================================================================================================
+Times are UTC (`date -u`). Machine, versions and workload as in "Setup" above, with these differences: the stack was rebuilt
+with `docker compose up -d --build --wait` at about 05:43 UTC and the unit, core, integration, resilience and e2e suites
+had run on it before these six runs (the stack was therefore warm and had just been through the tests); the SQL Server CI
+containers named above were still running. The runs follow one another with no pause, as in series A.
+What changed since series A and B: the load script (tests/load/run.ts, report.ts, verify.ts). Per operation, only these
+statuses are normal: seat map 200; hold 201, 409 or 429; confirm 200 or 409. On an event made for the run, the script now
+also fails when no hold was confirmed or no seat was booked; the counts are read in one REPEATABLE READ snapshot; an unknown
+argument or a bad --seed ends with exit code 2. The API gained a 15 s limit per request (apps/api/src/http/deadline.interceptor.ts),
+which none of these runs reached (no 503 in any run).
+
+SPEC section 10 asks for 1,000 users within a minute. The script's default start window is 10 s, which is the harder test
+(1,000 users arrive in a sixth of the time), so both are recorded and neither replaces the other.
+  3 runs with the default window of 10 s (K1 to K3):  p95 7 ms, 8 ms, 8 ms.
+  3 runs with --window 60 (W1 to W3):                p95 10 ms, 11 ms, 11 ms.
+RESULT against the target of p95 under 500 ms: MET in all six runs, with zero double bookings and exit code 0 in all six.
+This says nothing against the slow runs of series A and B (up to 3451 ms). The latencies here are about ten times lower
+than in series A. The likely reason is the storage effect measured in the diagnosis above, not an improvement of the code, but
+the WAL flush time was NOT measured during these six runs, so that is an inference.
+Also quoted, not run by this task: the coordinator's runs on commit ef3edf0 gave p95 2503, 103 and 1557 ms with the 10 s
+window and 372, 287 and 87 ms with --window 60, zero double bookings. So over everything recorded, the 500 ms target was met
+in some runs and missed in others (see the header); it was met in all six runs of this section.
+
+### run K1 (default window, 10 s)
+2026-12-16 06:01:45 UTC
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts
+
+Seed: 997318423
+Event: load-4f6192af-96ea-46e8-a873-a5dae697bb43
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 800
+Latency seats: n=1000 p50=3 ms p95=7 ms max=22 ms
+Latency hold: n=200 p50=4 ms p95=9 ms max=12 ms
+Latency confirm: n=193 p50=4 ms p95=10 ms max=15 ms
+Simulated users: 1000
+User start window: 10.0 s
+Total HTTP requests: 1393
+Successful holds: 193
+Successful confirmations: 193
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=7
+HTTP status distribution: 200=1193, 201=193, 409=7
+p95 response time: 7 ms
+Total run time: 10.0 s
+exit code: 0
+
+### run K2 (default window, 10 s)
+2026-12-16 06:01:55 UTC
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts
+
+Seed: 1760048283
+Event: load-e0fe7935-f224-48d1-b09d-f087a9bc20af
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 801
+Latency seats: n=1000 p50=3 ms p95=7 ms max=20 ms
+Latency hold: n=199 p50=4 ms p95=14 ms max=20 ms
+Latency confirm: n=196 p50=4 ms p95=14 ms max=22 ms
+Simulated users: 1000
+User start window: 10.0 s
+Total HTTP requests: 1395
+Successful holds: 196
+Successful confirmations: 196
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=3
+HTTP status distribution: 200=1196, 201=196, 409=3
+p95 response time: 8 ms
+Total run time: 10.0 s
+exit code: 0
+
+### run K3 (default window, 10 s)
+2026-12-16 06:02:06 UTC
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts
+
+Seed: 2216568987
+Event: load-29066226-116c-45b5-9d85-616dc395b7d5
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 783
+Latency seats: n=1000 p50=3 ms p95=7 ms max=21 ms
+Latency hold: n=217 p50=3 ms p95=10 ms max=22 ms
+Latency confirm: n=210 p50=3 ms p95=10 ms max=23 ms
+Simulated users: 1000
+User start window: 10.0 s
+Total HTTP requests: 1427
+Successful holds: 210
+Successful confirmations: 210
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=7
+HTTP status distribution: 200=1210, 201=210, 409=7
+p95 response time: 8 ms
+Total run time: 10.0 s
+exit code: 0
+
+### run W1 (--window 60)
+2026-12-16 06:02:16 UTC
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts --window 60
+
+Seed: 3323440630
+Event: load-92e295fe-7f5e-4be7-8305-e00b6b284977
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 800
+Latency seats: n=1000 p50=7 ms p95=10 ms max=25 ms
+Latency hold: n=200 p50=6 ms p95=11 ms max=18 ms
+Latency confirm: n=197 p50=5 ms p95=9 ms max=21 ms
+Simulated users: 1000
+User start window: 59.8 s
+Total HTTP requests: 1397
+Successful holds: 197
+Successful confirmations: 197
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=3
+HTTP status distribution: 200=1197, 201=197, 409=3
+p95 response time: 10 ms
+Total run time: 59.9 s
+exit code: 0
+
+### run W2 (--window 60)
+2026-12-16 06:03:16 UTC
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts --window 60
+
+Seed: 1915147420
+Event: load-584fefb4-a49b-45cf-8027-1edf53a8160e
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 793
+Latency seats: n=1000 p50=7 ms p95=10 ms max=20 ms
+Latency hold: n=207 p50=7 ms p95=13 ms max=19 ms
+Latency confirm: n=203 p50=6 ms p95=11 ms max=19 ms
+Simulated users: 1000
+User start window: 59.9 s
+Total HTTP requests: 1410
+Successful holds: 203
+Successful confirmations: 203
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=4
+HTTP status distribution: 200=1203, 201=203, 409=4
+p95 response time: 11 ms
+Total run time: 59.9 s
+exit code: 0
+
+### run W3 (--window 60)
+2026-12-16 06:04:16 UTC
+
+> event-seat-booking-service@0.0.0 load
+> node tests/load/run.ts --window 60
+
+Seed: 1279343877
+Event: load-2f90c0b9-7884-404b-83bc-beb71abdcac7
+Gateway: http://localhost:8080
+Users who found no free seat and sent no hold: 796
+Latency seats: n=1000 p50=7 ms p95=10 ms max=19 ms
+Latency hold: n=204 p50=7 ms p95=12 ms max=18 ms
+Latency confirm: n=199 p50=5 ms p95=10 ms max=27 ms
+Simulated users: 1000
+User start window: 60.0 s
+Total HTTP requests: 1403
+Successful holds: 199
+Successful confirmations: 199
+Seats booked: 500
+Double bookings found: 0
+Failed requests by error code: SEAT_UNAVAILABLE=5
+HTTP status distribution: 200=1199, 201=199, 409=5
+p95 response time: 11 ms
+Total run time: 60.0 s
+exit code: 0
+

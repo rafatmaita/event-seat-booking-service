@@ -16,4 +16,10 @@ describe('nginx.conf: every error Nginx produces has a JSON body', () => {
     expect(conf).toMatch(/error_page 501 = \/_not_implemented;/);
     expect(conf).toMatch(/if \(\$request_method !~ \^\(GET\|HEAD\|POST\|PUT\|PATCH\|DELETE\|OPTIONS\)\$\)/);
   });
+
+  it('answers 505 and its own 500 in JSON as well', () => {
+    expect(conf).toMatch(/error_page 505 = \/_version_not_supported;/);
+    expect(conf).toMatch(/error_page 500 = @internal_error;/);
+    expect(conf).toMatch(/location @internal_error \{[^}]*return 500 '\{"error":\{"code":"INTERNAL_ERROR"/s);
+  });
 });

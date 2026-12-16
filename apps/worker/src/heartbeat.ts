@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { describeError } from '@booking/messaging';
 
 export const HEARTBEAT_FILE = '/tmp/worker-heartbeat';
@@ -31,4 +31,16 @@ export function startHeartbeat(file: string, log: HeartbeatLog): { beat: () => v
       failing = false;
     },
   };
+}
+
+/**
+ * /tmp survives a container restart, so the file of the previous process would make a worker that has not even
+ * connected look healthy for up to 30 s. Removed at start, before the broker is contacted.
+ */
+export function clearHeartbeat(file: string, log: Pick<HeartbeatLog, 'error'>): void {
+  try {
+    rmSync(file, { force: true });
+  } catch (error) {
+    log.error(describeError(error), 'old heartbeat file cannot be removed');
+  }
 }

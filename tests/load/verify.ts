@@ -9,6 +9,8 @@ export async function verify(
   db: pg.Pool | pg.PoolClient,
   eventId: string,
   confirmedBookingIds: string[],
+  /** How many seats the event must have. The seats table cannot tell: a seat that was never inserted is not counted. */
+  expectedSeats?: number,
 ): Promise<DatabaseCheck> {
   const count = async (sql: string, values: unknown[]) => Number((await db.query(sql, values)).rows[0].n);
   const seatsBooked = await count(`SELECT count(*) AS n FROM seats WHERE event_id = $1 AND state = 'booked'`, [
@@ -36,8 +38,12 @@ export async function verify(
       detail: `${seatsBooked} vs ${bookingSeats}`,
     });
   }
-  if (seatsBooked > seatsTotal) {
-    violations.push({ violation: 'more_booked_seats_than_seats', detail: `${seatsBooked} > ${seatsTotal}` });
+  const capacity = expectedSeats ?? seatsTotal;
+  if (seatsBooked > capacity) {
+    violations.push({ violation: 'more_booked_seats_than_seats', detail: `${seatsBooked} > ${capacity}` });
+  }
+  if (expectedSeats !== undefined && seatsTotal !== expectedSeats) {
+    violations.push({ violation: 'seat_count_differs_from_expected', detail: `${seatsTotal} vs ${expectedSeats}` });
   }
   return { seatsBooked, doubleBookings, violations, confirmedWithoutBooking };
 }

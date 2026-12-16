@@ -143,4 +143,14 @@ describe('what the request logger writes for a failed request', () => {
       expect(failureLines[0]!.req.id).toBe('req-9');
     },
   );
+
+  it.each([
+    ['a lock timeout', lockTimeout, 503],
+    ['an unexpected error', new TypeError('bug'), 500],
+  ])('the late line of %s carries the status the client would have got', async (_name, failure, status) => {
+    const lines = await failWith(failure, true);
+    const late = lines.filter((line) => line.err !== undefined);
+    expect(late).toHaveLength(1);
+    expect(late[0]!.res.statusCode).toBe(status);
+  });
 });

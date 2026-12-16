@@ -1,0 +1,58 @@
+K02: branch coverage of packages/booking-core over the unit and core projects.
+Command: `npm run coverage` = build, then `COVERAGE_FROM_SOURCE=1 vitest run --project unit --project core --coverage`
+(@vitest/coverage-v8 5.1.2, the same as Vitest; provider v8; vitest.config.ts: include packages/booking-core/src, report text).
+Date: 2026-12-16, started 06:05 UTC. Node v24.21.0. Services running (the core tests use the Compose PostgreSQL).
+Local paths were removed from the output; no number was edited.
+
+TARGET (SPEC section 10 / TASKS K02): 90% of branches.   RESULT: 57.14% (64 of 112 branches).   TARGET MISSED.
+
+Reading the figure:
+- Branches covered, per file (from coverage/coverage-summary.json): allocation 16 of 16, fingerprint 21 of 22, expire-hold 8 of 9,
+  confirm-hold 13 of 18, create-hold 6 of 10, and 0 of 6 (idempotency), 0 of 2 (allocate-section), 0 of 16 (cancel-hold),
+  0 of 4 (join-waitlist), 0 of 9 (leave-waitlist). place-hold and release-hold have no branches of their own.
+  The files at 0% are use cases that the tests reach through HTTP: the integration tests (T1 to T5, the waitlist and idempotency
+  files) and the resilience tests send requests to the containers, and a container's code is not instrumented by this
+  measurement. The unit and core projects call a use case inside the test process only in a few cases (confirm, create, expiry,
+  and the deadline and release tests). So the figure measures what the unit and core projects run in-process, not all the tests.
+- The compiled package cannot be used for this: with the tests importing the compiled dist copy the same run reported 34.5% of
+  the branches and every use case at 0%, because that copy was not mapped back to src. The config therefore maps the package
+  name to src for this command only (an alias in vitest.config.ts, active only when COVERAGE_FROM_SOURCE is set).
+- No test was added to raise the figure. The tests that hit the use cases through the API exist; they are just not counted here.
+  Measuring the containers would need node's NODE_V8_COVERAGE inside them and a merge step; it was not done.
+
+$ npm run coverage
+
+ RUN  v5.1.2 <project root>
+      Coverage enabled with v8
+
+
+ Test Files  37 passed (37)
+      Tests  239 passed (239)
+   Start at  09:05:23
+   Duration  38.19s (tests 94%, transform 3%, import 2%, worker 1%)
+
+ % Coverage report from v8
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+-------------------|---------|----------|---------|---------|-------------------
+All files          |    61.9 |    57.14 |   69.56 |   64.23 |                   
+ src               |   84.05 |    84.09 |   83.33 |   83.01 |                   
+  fingerprint.ts   |     100 |    95.45 |     100 |     100 | 42                
+  idempotency.ts   |       0 |        0 |       0 |       0 | 24-32             
+ src/use-cases     |   46.46 |     39.7 |   54.54 |   52.38 |                   
+  ...te-section.ts |       0 |        0 |       0 |       0 | 17-30             
+  cancel-hold.ts   |       0 |        0 |       0 |       0 | 9-22              
+  confirm-hold.ts  |   80.95 |    72.22 |     100 |     100 | 18-29,33          
+  create-hold.ts   |   76.92 |       60 |     100 |   81.81 | 17,24             
+  expire-hold.ts   |     100 |    88.88 |     100 |     100 | 15                
+  join-waitlist.ts |       0 |        0 |       0 |       0 | 10-16             
+  ...e-waitlist.ts |       0 |        0 |       0 |       0 | 10-17             
+-------------------|---------|----------|---------|---------|-------------------
+
+=============================== Coverage summary ===============================
+Statements   : 61.9% ( 104/168 )
+Branches     : 57.14% ( 64/112 )
+Functions    : 69.56% ( 16/23 )
+Lines        : 64.23% ( 88/137 )
+================================================================================
+exit 0

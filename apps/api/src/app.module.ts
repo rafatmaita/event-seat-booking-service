@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
 import { config } from './config.js';
 import { HealthController } from './health/health.controller.js';
+import { deadlineInterceptor } from './http/deadline.interceptor.js';
 import { ErrorFilter } from './http/error.filter.js';
 import { DatabaseModule } from './database/database.module.js';
 import { EventsModule } from './events/events.module.js';
@@ -28,6 +29,9 @@ import { RedisModule } from './redis/redis.module.js';
     WaitlistModule,
   ],
   controllers: [HealthController],
-  providers: [{ provide: APP_FILTER, useClass: ErrorFilter }],
+  providers: [
+    { provide: APP_FILTER, useClass: ErrorFilter },
+    { provide: APP_INTERCEPTOR, useValue: deadlineInterceptor() },
+  ],
 })
 export class AppModule {}

@@ -42,7 +42,7 @@ Test links use short names: files in [tests/integration/](tests/integration/) an
 | ID | Requirement | Source | Priority | Where specified | Proving test or check | Status |
 |---|---|---|---|---|---|---|
 | API1 | `GET /events/:eventId` returns id, name, UTC start, timezone, sections; 404 `EVENT_NOT_FOUND` | E§4 | Required | [SPEC §6](SPEC.md#6-http-api) | `holds-api` "seeded event". Partial: no 404 test | test written, not run against the app |
-| API2 | `GET /events/:eventId/seats` returns 500 items with `free`, `held`, `booked`, `mine`; pending seats never shown free | E§4 | Required | SPEC §6, [§4.5](SPEC.md#45-what-users-see-while-work-is-pending) | `holds-api` "seeded event", "contract shape". Partial: no ordering or overdue-hold test | test written, not run against the app |
+| API2 | `GET /events/:eventId/seats` returns 500 items with `free`, `held`, `booked`, `mine`; pending seats never shown free | E§4 | Required | SPEC §6, [§4.5](SPEC.md#45-what-users-see-while-work-is-pending) | `holds-api` "seeded event", "contract shape". Seat order is tested (K02); no overdue-hold test | test written, not run against the app |
 | API3 | `POST /events/:eventId/holds` with 201, 400, 409 (two codes), 422, 429, 503 | E§4 | Required | SPEC §6 | `holds-api` (creating a hold); T1, T4, T5. Partial: no 503 test | test written, not run against the app |
 | API4 | `POST /holds/:holdId/confirm` with 200, 404, 409 (two codes), 422 | E§4 | Required | SPEC §6 | `holds-api` (confirming); T2; T5. Partial: no 422 test on confirm | test written, not run against the app |
 | API5 | `DELETE /holds/:holdId` returns 204 empty, 404 or 409 | E§4 | Required | SPEC §6 | `holds-api` (cancel) | test written, not run against the app |

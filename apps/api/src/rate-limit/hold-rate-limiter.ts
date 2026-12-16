@@ -2,25 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { REDIS } from '../redis/redis.module.js';
+import { RateLimiterUnavailable } from './rate-limiter-unavailable.js';
 import { describeRedisFailure } from './redis-failure.js';
 import { TAKE_SLOT_SCRIPT } from './take-slot.lua.js';
 
 const LIMIT = 10;
 const WINDOW_MS = 60_000;
 
-export type SlotDecision = { allowed: true } | { allowed: false; retryAfterSeconds: number };
+export { RateLimiterUnavailable };
 
-/** Redis could not answer in time. Holds are refused with 503; there is no local fallback (SPEC 7.2). */
-export class RateLimiterUnavailable extends Error {
-  override readonly name = 'RateLimiterUnavailable';
-  /** What may be logged about the Redis failure (see describeRedisFailure); the request line carries it. */
-  constructor(
-    readonly detail: string,
-    options: { cause: unknown },
-  ) {
-    super('rate limiter unavailable', options);
-  }
-}
+export type SlotDecision = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
 @Injectable()
 export class HoldRateLimiter {

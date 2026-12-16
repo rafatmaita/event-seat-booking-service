@@ -47,6 +47,14 @@ describe('requests that Nginx or Node refuse before the API sees a route (SPEC s
     expectJsonError(answer, 501);
   });
 
+  it('an HTTP version Nginx does not speak is a JSON 505, not the Nginx HTML page', async () => {
+    expectJsonError(await raw('GET /health HTTP/2.0'), 505);
+  });
+
+  it('a control character in a header value is a JSON 400, not the empty 400 of Node', async () => {
+    expectJsonError(await raw(`GET /me HTTP/1.1\r\nX-User-Id: a\x01b`), 400);
+  });
+
   it('the methods the API uses still reach it', async () => {
     for (const method of ['GET', 'HEAD', 'OPTIONS']) {
       const answer = await raw(`${method} ${path} HTTP/1.1\r\nX-User-Id: u1`);

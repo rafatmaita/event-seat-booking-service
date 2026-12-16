@@ -12,11 +12,11 @@ import { pino } from 'pino';
 import { superviseConsumers } from './consumers.js';
 import { handleDelivery, recordingFailures } from './handle-delivery.js';
 import { handlers } from './handlers.js';
-import { HEARTBEAT_FILE, startHeartbeat } from './heartbeat.js';
+import { HEARTBEAT_FILE, clearHeartbeat, startHeartbeat } from './heartbeat.js';
 import { startCleanUp, startReconciler } from './loops.js';
 
 /**
- * Two queues with 3 each use at most 6 of the 8 connections. The relay and the reconciler take one at a time, so
+ * Fixed by SPEC section 5, not a setting. Two queues with 3 each use at most 6 of the 8 connections. The relay and the reconciler take one at a time, so
  * under full load the hourly clean-up may wait a moment for a free connection.
  */
 const PREFETCH = 3;
@@ -37,6 +37,8 @@ const inTransaction = createInTransaction(database);
 const handle = recordingFailures(outbox, log, (content) => handleDelivery(inTransaction, handlers, content, log));
 
 const consumers = superviseConsumers(PREFETCH, handle, log);
+
+clearHeartbeat(HEARTBEAT_FILE, log);
 
 // Retries until the broker accepts AMQP connections: its health check can pass before that.
 const broker = await connectBroker({ url: config.amqpUrl, log, onConnection: consumers.onConnection });

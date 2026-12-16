@@ -41,14 +41,13 @@ Every variable has a default, so no `.env` is needed ([SPEC section 9](../SPEC.m
 | Variable | Default | Used by |
 |---|---|---|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `booking`, `booking`, `booking` | postgres, apps |
-| `DATABASE_URL` | built from the three above, host `postgres` | apps |
+| `DATABASE_URL` | built from the three above, host `postgres`; a value in the environment replaces it (needed for a password with reserved characters, which must be percent-encoded) | apps |
 | `REDIS_URL` | `redis://redis:6379` | API |
 | `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` | `booking`, `booking` | rabbitmq |
-| `AMQP_URL` | built from the two above, host `rabbitmq`, heartbeat 15 s (proposed) | worker |
+| `AMQP_URL` | built from the two above, host `rabbitmq`, heartbeat 15 s (proposed); a value in the environment replaces it | worker |
 | `INSTANCE_ID` | `api-1`, `api-2`, `worker-1`, `worker-2` | API (header `X-Instance-Id`), worker logs |
 | `DB_POOL_MAX` | 10 for API, 8 for workers | apps |
 | `PORT` | 4000 | API only; the port inside the container |
-| `WORKER_PREFETCH` | 3 | worker only; deliveries in flight per queue ([SPEC section 5](../SPEC.md#5-background-work-r10)) |
 | `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`, `RABBITMQ_HOST_PORT` | 15432, 16379, 15673 | compose, to move the host ports |
 | `API_REWRITE_TARGET` | `http://gateway:8080` | web, **build argument only** ([SPEC section 8](../SPEC.md#8-web-page)) |
 | `LOG_LEVEL` | `info` | apps |
@@ -83,8 +82,8 @@ All values proposed unless SPEC states them.
 
 - Upstream `api` with `api-1` and `api-2`, round robin, `max_fails=1 fail_timeout=5s` for passive failure detection. Add `zone` (shared memory) and `worker_processes 1`, so alternation is strict across requests: T4 and the instance checks in T1 assume both instances are used.
 - `proxy_next_upstream` is **off for everything except plain reads**: `GET /events/:id`, `GET /events/:id/seats`, `GET /me`, `GET /health`, in one location with `proxy_next_upstream error timeout` and at most 2 tries. Nginx on its own retries `GET` and `DELETE` but not `POST`; a retried `DELETE /holds` would answer 409 after the first attempt succeeded, so `DELETE` is not retried either. `POST` is never retried ([SPEC section 9](../SPEC.md#9-setup-and-topology)).
-- Timeouts: connect 2 s, send and read 20 s. The read timeout is longer than the 15 s statement timeout ([SPEC 4.1](../SPEC.md#41-one-lock-then-the-clock)), so the application answers first.
-- Failure answers: `error_page 502 504` returns JSON `{"error": {"code": "SERVICE_UNAVAILABLE", ...}}` with status 503; a body above the application's 16 KB limit must reach the application, so `client_max_body_size` is above it (proposed 64k) and Nginx's own 413 uses the same JSON shape ([SPEC section 6](../SPEC.md#6-http-api)). Nginx adds `Cache-Control: no-store` to its own answers; they have no `X-Instance-Id`, because no instance answered.
+- Timeouts: connect 2 s, send and read 20 s. One request can wait longer than a single statement timeout: up to 10 s for a connection to look up a stored answer, 10 s for the transaction's connection, and 10 s each for the key lock and the event lock, so the sum can pass 40 s although every wait is within its own limit. The API therefore answers 503 by itself at 15 s (`REQUEST_BUDGET_MS`), before the gateway's 20 s; a timeout at the gateway counts as a failure of the instance (`max_fails=1`). Nginx's timeout is then reached only by an instance that is really stuck, and a request already started may still commit after the 503 ([SPEC 4.1](../SPEC.md#41-one-lock-then-the-clock)). `tests/resilience/request-deadline.test.ts` shows it.
+- Failure answers: `error_page 502 503 504` returns JSON `{"error": {"code": "SERVICE_UNAVAILABLE", ...}}` with status 503; a body above the application's 16 KB limit must reach the application, so `client_max_body_size` is above it (proposed 64k) and Nginx's own 413 uses the same JSON shape ([SPEC section 6](../SPEC.md#6-http-api)). Nginx answers 505 (an HTTP version above 1 on this plain port) and its own 500 in the same JSON shape, and the API answers a request that Node's parser refuses (oversized headers, control characters) with the same 400 JSON. Nginx adds `Cache-Control: no-store` to its own answers; they have no `X-Instance-Id`, because no instance answered.
 - Headers: add `X-Request-Id` (`$request_id`); pass `X-User-Id`, `Idempotency-Key` and `Retry-After` unchanged; the application sets `X-Instance-Id` and `Cache-Control`.
 - The gateway does not rewrite or inspect bodies, and does no rate limiting; the limiter is in the API.
 - Upstream names are resolved when Nginx starts, so the gateway starts only after both APIs are healthy. If an API container is recreated it can get a new address. The gateway depends on both APIs with `restart: true`, so a plain `docker compose up -d` restarts it too. Recreating an API *by name* does not: then run `docker compose restart gateway`. The brief asks that failover behaviour be tested, not promised.

@@ -1,3 +1,5 @@
+import { RateLimiterUnavailable } from '../rate-limit/rate-limiter-unavailable.js';
+
 const SAFE_TOKEN = /^[\w.-]{1,64}$/;
 
 /**
@@ -7,7 +9,9 @@ const SAFE_TOKEN = /^[\w.-]{1,64}$/;
 export function errorFields(exception: unknown): { type: string; code?: string; detail?: string; frames: string[] } {
   const [head = 'Error', ...frames] = describeUnexpectedError(exception).split('\n');
   const [type = 'Error', code] = head.split(' code=');
-  const detail = exception instanceof Error ? (exception as { detail?: unknown }).detail : undefined;
+  // `detail` is copied only from the limiter's own error, whose text is made safe by describeRedisFailure. On a raw
+  // pg error it is the "Key (user_id)=(alice) already exists" line, which names users and keys.
+  const detail = exception instanceof RateLimiterUnavailable ? exception.detail : undefined;
   return {
     type,
     ...(code === undefined ? {} : { code }),

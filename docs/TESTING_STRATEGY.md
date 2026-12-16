@@ -58,7 +58,7 @@ What was **not** learned: whether the real worker's write order and query text m
 
 ## 5. Weaknesses in the existing tests
 
-1. **T2's 50 races rarely meet the worker.** The relay polls every 250 ms ([SPEC §5](../SPEC.md#5-background-work-r10)), so the worker usually acts well after the deadline, while the confirms land within about 30 ms of it. The runs mostly test the deadline decision. The case where a confirm and the worker's expiry both wait for the lock is only hit by chance. This is reasoning from the design, not a measurement; the test prints how many runs each side won but asserts only that they add to 50.
+1. **T2's 50 races rarely meet the worker.** The relay polls every 250 ms ([SPEC §5](../SPEC.md#5-background-work-r10)), so the worker usually acts well after the deadline, while the confirms land within about 30 ms of it. The runs mostly test the deadline decision. The case where a confirm and the worker's expiry both wait for the lock is only hit by chance. This is reasoning from the design, not a measurement; the test prints how many runs each side won and asserts that both sides won at least once. The queue case is no longer left to chance: `tests/core/confirm-vs-expiry.test.ts` queues a real confirm and the worker's expiry behind the event lock, in both orders, and checks one consistent result (K02).
 2. **T3 depends on implementation details.** It needs the worker to insert the offer hold before updating seats (the foreign keys force this order) and a seat-update query whose text contains `update` and `seats`. It fails loudly, not silently, if either changes.
 3. **The duplicate-delivery test has never run, not even against the stand-in.** It needs a real RabbitMQ. It also looks only one second after the queue is empty: it sees a message refused at once, and a handler that throws if `last_error` was written, but not a message that reaches the dead-letter queue after its retries (about 30 s). Task I01 has a slower test for that.
 4. **Retry-After is checked for shape, not accuracy.** The value is only compared with 1 to 60.
@@ -75,7 +75,7 @@ The list is brief §12.2. "Covered" means a test exists, not that it has run on 
 
 | Area | Covered | Still to write |
 |---|---|---|
-| Input and API | Missing, blank and long user id; 0, 7, duplicate, unknown seats; bad section and count; 404 for hold, confirm and waitlist; 204 with no body | Malformed JSON; body over 16 KB (413); bad `Idempotency-Key`; unknown event on `GET` endpoints; 500 shape; gateway 502 and 504 shape; `X-Request-Id`, `Cache-Control`; seat map order |
+| Input and API | Missing, blank and long user id; 0, 7, duplicate, unknown seats; bad section and count; 404 for hold, confirm and waitlist; 204 with no body | Malformed JSON; body over 16 KB (413); bad `Idempotency-Key`; unknown event on `GET` endpoints; 500 shape; gateway 502 and 504 shape; `X-Request-Id`, `Cache-Control` |
 | Ownership | Other user's confirm and cancel; `/me` isolation; all or nothing; simultaneous holds, same user; 9 direct database refusals | Multi-section hold released into two sections |
 | Hold lifecycle | 10-minute interval; before and after the deadline; late confirm behind a lock; confirm vs cancel; repeated terminal actions | Exact equality; hold seats kept after release |
 | Idempotency | Sequential, parallel, 422 on other seats, confirm replay, stored errors, D3 | 422 for another target or operation; same key by two users; 24-hour expiry; crash between commit and response |

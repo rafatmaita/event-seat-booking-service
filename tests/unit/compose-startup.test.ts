@@ -15,3 +15,18 @@ describe('compose start order', () => {
     expect(compose).toMatch(/\[ "\$\$n" -ge 10 \] && exit 1/);
   });
 });
+
+describe('compose connection URLs', () => {
+  it('lets DATABASE_URL and AMQP_URL from the environment replace the built-in URLs, like REDIS_URL', () => {
+    expect(compose).toMatch(/DATABASE_URL: \$\{DATABASE_URL:-postgres:\/\//);
+    expect(compose).toMatch(/AMQP_URL: \$\{AMQP_URL:-amqp:\/\//);
+  });
+
+  it('offers them in .env.example only as comments, so copying the file keeps the parts working on their own', () => {
+    const example = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8');
+    expect(example).not.toMatch(/^DATABASE_URL=/m);
+    expect(example).not.toMatch(/^AMQP_URL=/m);
+    expect(example).toMatch(/^# DATABASE_URL=/m);
+    expect(example).toMatch(/^# AMQP_URL=/m);
+  });
+});

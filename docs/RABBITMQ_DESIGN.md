@@ -39,6 +39,8 @@ Topology and consumers are created in amqplib's recovery `setup` function ([SPEC
 
 Publisher and consumer use separate channels on the same connection (proposed). Consumers: one per queue per worker, prefetch 3 each. Two queues give at most 6 deliveries in progress, which leaves 2 of the worker's 8 connections for the relay and the reconciler. RabbitMQ does not support one channel-wide limit on quorum queues, so the limit is per consumer.
 
+A resource alarm (disk or memory) makes RabbitMQ block the connections that publish: it sends `connection.blocked` and stops reading from them. The publisher listens for `blocked` and `unblocked`; while blocked, `ready()` is false and the relay claims nothing, so the alarm does not use up leases or buffer copies that cannot be withdrawn. The consumers share that connection (a separate one was not added, to keep the worker simple), so while the alarm lasts their acknowledgements are not read either and they stall at prefetch 3. This is safe, because `completed_at` makes a repeated delivery harmless, and the work goes on when the alarm ends. Test: `tests/core/broker.test.ts` sends the `blocked` and `unblocked` frames through a proxy; a live alarm was not provoked.
+
 ## 2. Envelope
 
 Fields as in SPEC: `messageId`, `type`, `schemaVersion` (1), `correlationId`, `eventId`, `payload` (`{holdId}` or `{section}`), `createdAt`. `messageId` is `outbox.id`. No user names. The AMQP properties carry `messageId`, `type`, `persistent` and `contentType: application/json`. Payload shape is validated on receipt; the whole payload is not logged by default.
