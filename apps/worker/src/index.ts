@@ -4,4 +4,4 @@ export { handlers } from './handlers.js';
 export type { WorkHandler, WorkHandlers } from './handlers.js';
 export { startLoop } from './loops.js';
 export { superviseConsumers } from './consumers.js';
-export { startHeartbeat } from './heartbeat.js';
+export { clearHeartbeat, startHeartbeat } from './heartbeat.js';

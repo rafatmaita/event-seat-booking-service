@@ -127,4 +127,42 @@ describe('failures (what makes the load run exit 1)', () => {
     };
     expect(failures(run, bad)).toHaveLength(3);
   });
+
+  it('fails on a status that is normal for another operation: a 429 on the seat map or a confirm, a 201 on a confirm', () => {
+    const only = (...samples: RequestSample[]) => failures({ ...run, samples: [...run.samples, ...samples] }, clean);
+    expect(only(sample('seats', 429, 'RATE_LIMITED', 1))).toHaveLength(1);
+    expect(only(sample('confirm', 429, 'RATE_LIMITED', 1))).toHaveLength(1);
+    expect(only(sample('confirm', 201, null, 1))).toHaveLength(1);
+    expect(only(sample('hold', 200, null, 1))).toHaveLength(1);
+    expect(only(sample('hold', 409, 'SEAT_UNAVAILABLE', 1), sample('confirm', 409, 'HOLD_EXPIRED', 1))).toEqual([]);
+  });
+
+  describe('on an event made for the run, which must end with bookings', () => {
+    const asNew = { newEvent: true };
+    const nothingBooked: DatabaseCheck = { ...clean, seatsBooked: 0 };
+    const allRefused = (status: number, code: string) => ({
+      ...run,
+      samples: [
+        ...Array.from({ length: 1000 }, () => sample('seats', 200, null, 1)),
+        ...Array.from({ length: 1000 }, () => sample('hold', status, code, 1)),
+      ],
+    });
+
+    it('fails when every hold was answered 429, as a broken limiter would do', () => {
+      expect(failures(allRefused(429, 'RATE_LIMITED'), nothingBooked, asNew)).not.toEqual([]);
+    });
+    it('fails when every hold was answered 409', () => {
+      expect(failures(allRefused(409, 'SEAT_UNAVAILABLE'), nothingBooked, asNew)).not.toEqual([]);
+    });
+    it('fails when holds succeeded but nothing was confirmed or booked', () => {
+      const holdsOnly = { ...run, samples: [sample('seats', 200, null, 1), sample('hold', 201, null, 1)] };
+      const problems = failures(holdsOnly, nothingBooked, asNew);
+      expect(problems).toContain('no hold was confirmed');
+      expect(problems).toContain('no seat was booked');
+    });
+    it('passes for the normal run, and is not applied to an event that was given', () => {
+      expect(failures(run, clean, asNew)).toEqual([]);
+      expect(failures(allRefused(409, 'SEAT_UNAVAILABLE'), nothingBooked)).toEqual([]);
+    });
+  });
 });

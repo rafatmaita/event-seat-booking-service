@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { cancel, joinWaitlist, me, mustHold, newUser } from '../support/api.js';
 import { envelopeOf, publishWork, queueLength } from '../support/broker.js';
 import {
@@ -16,7 +16,16 @@ import { allocationWork, fillSectionE, offersOf } from '../support/waitlist.js';
 let eventId: string;
 beforeEach(async () => void (eventId = await createTestEvent()));
 afterEach(() => dropTestEvent(eventId));
-afterAll(restoreWorkers);
+// Workers first (never leave one paused or dead, even after a failure), then nothing may have reached the DLQ.
+let deadLettersBefore = 0;
+beforeAll(async () => void (deadLettersBefore = await queueLength('booking.dlq')));
+afterAll(async () => {
+  try {
+    await restoreWorkers();
+  } finally {
+    expect(await queueLength('booking.dlq')).toBe(deadLettersBefore);
+  }
+});
 
 const seats = ['E-1-1', 'E-1-2'];
 

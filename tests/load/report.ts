@@ -68,17 +68,27 @@ export function formatReport(run: LoadRun, check: DatabaseCheck): string {
   ].join('\n');
 }
 
-const EXPECTED_STATUSES = new Set([200, 201, 409, 429]);
+// What each operation may normally answer. A hold may be refused with 409 (the seat is taken) or 429, and a confirm
+// may be refused with 409 (the answer of TASKS J01: "409 and 429 are normal results"). The seat map has no refusal.
+const EXPECTED_STATUSES: Record<RequestSample['operation'], ReadonlySet<number>> = {
+  seats: new Set([200]),
+  hold: new Set([201, 409, 429]),
+  confirm: new Set([200, 409]),
+};
 
-/** Reasons the run must exit 1. Only 200, 201, 409 and 429 are normal results; any other answer is a problem. */
-export function failures(run: LoadRun, check: DatabaseCheck): string[] {
+/**
+ * Reasons the run must exit 1. Any answer outside the table above is a problem. `newEvent` is true when the run made
+ * its own event with 500 free seats: then some holds must have been confirmed and some seats booked, otherwise a
+ * limiter that refuses everybody, or a hold path that always answers 409, would end with exit 0.
+ */
+export function failures(run: LoadRun, check: DatabaseCheck, { newEvent = false } = {}): string[] {
   const problems: string[] = [];
   const network = run.samples.filter((s) => s.status === null).length;
   const server = run.samples.filter((s) => s.status !== null && s.status >= 500).length;
   if (network > 0) problems.push(`${network} network errors`);
   if (server > 0) problems.push(`${server} responses with status 5xx`);
   const unexpected = countBy(
-    run.samples.filter((s) => s.status !== null && s.status < 500 && !EXPECTED_STATUSES.has(s.status)),
+    run.samples.filter((s) => s.status !== null && s.status < 500 && !EXPECTED_STATUSES[s.operation].has(s.status)),
     (s) => `${s.operation} ${s.status} ${s.code ?? 'NO_CODE'}`,
   );
   if (unexpected.size > 0) problems.push(`unexpected answers: ${breakdown(unexpected)}`);
@@ -86,5 +96,9 @@ export function failures(run: LoadRun, check: DatabaseCheck): string[] {
   for (const v of check.violations) problems.push(`invariant ${v.violation}: ${v.detail}`);
   if (check.confirmedWithoutBooking > 0)
     problems.push(`${check.confirmedWithoutBooking} confirmed answers without a booking`);
+  if (newEvent) {
+    if (!run.samples.some((s) => s.operation === 'confirm' && s.status === 200)) problems.push('no hold was confirmed');
+    if (check.seatsBooked === 0) problems.push('no seat was booked');
+  }
   return problems;
 }

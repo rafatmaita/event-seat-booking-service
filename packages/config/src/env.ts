@@ -15,7 +15,6 @@ export interface WorkerConfig {
   databaseUrl: string;
   amqpUrl: string;
   databasePoolSize: number;
-  prefetch: number;
   logLevel: LogLevel;
 }
 
@@ -43,7 +42,6 @@ export function loadWorkerConfig(env: Env): WorkerConfig {
     databaseUrl: url(env, 'DATABASE_URL', DEFAULT_DATABASE_URL, ['postgres:', 'postgresql:']),
     amqpUrl: url(env, 'AMQP_URL', DEFAULT_AMQP_URL, ['amqp:', 'amqps:']),
     databasePoolSize: integer(env, 'DB_POOL_MAX', 8, 1, 100),
-    prefetch: integer(env, 'WORKER_PREFETCH', 3, 1, 100),
     logLevel: logLevel(env),
   };
 }

@@ -22,6 +22,16 @@ describe('seeded event', () => {
     expect(seats).toHaveLength(500);
     expect(new Set(seats.map((s: any) => s.seatId)).size).toBe(500);
   });
+
+  it('lists the seats in the contract order: section, then row, then number (A-1-2 before A-1-10)', async () => {
+    const expected = [...'ABCDE'].flatMap((section) =>
+      Array.from({ length: 10 }, (_row, r) =>
+        Array.from({ length: 10 }, (_seat, n) => `${section}-${r + 1}-${n + 1}`),
+      ).flat(),
+    );
+    const seats = (await seatMap('summer-concert-2027', newUser('order'))).body;
+    expect(seats.map((s: any) => s.seatId)).toEqual(expected);
+  });
 });
 
 describe('creating a hold', () => {

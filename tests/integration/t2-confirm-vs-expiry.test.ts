@@ -52,6 +52,10 @@ describe('T2: confirm and expiry at the same moment', () => {
     }
 
     console.log(`T2 winners: confirm ${wins.confirm}, expiry ${wins.expiry}`);
+    // Each run adds to exactly one counter, so the sum proves nothing. Both sides must really have won: the confirms
+    // land from 30 ms before to 30 ms after the deadline.
+    expect(wins.confirm).toBeGreaterThan(0);
+    expect(wins.expiry).toBeGreaterThan(0);
     expect(wins.confirm + wins.expiry).toBe(50);
     await expectNoViolations(eventId);
   }, 120_000);
@@ -79,11 +83,13 @@ describe('T2: confirm and expiry at the same moment', () => {
     expect(await outcome(holdId)).toEqual(RELEASED);
   });
 
-  it('well before the deadline confirm wins, and the expiry that follows changes nothing', async () => {
+  it('well before the deadline confirm wins, and the hold stays booked while its expiry time passes', async () => {
     const user = newUser('early');
     const holdId = await mustHold(eventId, user, ['A-9-8']);
     await expireIn(holdId, 1_500);
     expect((await confirm(holdId, user)).status).toBe(200);
+    // The confirm completes the hold.expire row, so no expiry is ever published for this hold. The deterministic
+    // cases where an expiry does arrive are in tests/core/confirm-vs-expiry.test.ts.
     await sleep(2_500);
     expect(await outcome(holdId)).toEqual(BOOKED);
     expect((await me(user)).body.bookings).toHaveLength(1);

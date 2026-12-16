@@ -10,7 +10,7 @@ x-app: &app
   init: true
   networks: [data]
   environment: &app-environment
-    DATABASE_URL: postgres://${POSTGRES_USER:-booking}:${POSTGRES_PASSWORD:-booking}@postgres:5432/${POSTGRES_DB:-booking}
+    DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-booking}:${POSTGRES_PASSWORD:-booking}@postgres:5432/${POSTGRES_DB:-booking}}
     LOG_LEVEL: ${LOG_LEVEL:-info}
 
 x-api: &api
@@ -44,7 +44,7 @@ x-worker: &worker
   stop_grace_period: 30s
   environment: &worker-environment
     <<: *app-environment
-    AMQP_URL: amqp://${RABBITMQ_DEFAULT_USER:-booking}:${RABBITMQ_DEFAULT_PASS:-booking}@rabbitmq:5672?heartbeat=15
+    AMQP_URL: ${AMQP_URL:-amqp://${RABBITMQ_DEFAULT_USER:-booking}:${RABBITMQ_DEFAULT_PASS:-booking}@rabbitmq:5672?heartbeat=15}
     DB_POOL_MAX: '8'
   healthcheck:
     test: ['CMD', 'node', 'apps/worker/dist/healthcheck.js']

@@ -11,7 +11,10 @@ describe('loadApiConfig / loadWorkerConfig', () => {
       databasePoolSize: 10,
       logLevel: 'info',
     });
-    expect(loadWorkerConfig({})).toMatchObject({ instanceId: 'worker-1', databasePoolSize: 8, prefetch: 3 });
+    expect(loadWorkerConfig({})).toMatchObject({ instanceId: 'worker-1', databasePoolSize: 8 });
+  });
+  it('has no prefetch setting: SPEC section 5 fixes it at 3 and the pool is sized for it', () => {
+    expect(loadWorkerConfig({ WORKER_PREFETCH: '1' })).not.toHaveProperty('prefetch');
   });
   it('names the bad variable and does not print its value', () => {
     expect(() => loadApiConfig({ DB_POOL_MAX: 'ten' })).toThrow('DB_POOL_MAX');

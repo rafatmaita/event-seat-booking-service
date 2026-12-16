@@ -31,7 +31,7 @@ export interface BrokerOptions {
 
 export interface Broker {
   publisher: Publisher;
-  /** True while the publisher channel is open; false during an outage. */
+  /** True while the publisher channel is open and the broker has not blocked the connection; false during an outage. */
   ready: () => boolean;
   close: () => Promise<void>;
 }
@@ -53,6 +53,9 @@ export async function connectBroker(options: BrokerOptions): Promise<Broker> {
   let channel: ConfirmChannel | null = null;
   let current: ChannelModel | null = null;
   let closing = false;
+  // Set while the broker has blocked this connection because of a resource alarm (disk or memory): it stops reading, so
+  // a publish would only sit in a buffer until the confirm times out, and the lease of its row would be used up.
+  let blocked = false;
   const returned = new Set<string>();
 
   // One channel declares the topology and publishes. If it closes while the connection lives (a protocol error, say),
@@ -118,9 +121,21 @@ export async function connectBroker(options: BrokerOptions): Promise<Broker> {
   connection.on('handler-error', (error: Error) => log.error(describeError(error), 'broker handler error'));
   connection.on('connect-failed', (error: Error) => log.warn(describeError(error), 'broker connection attempt failed'));
   connection.on('reconnect-failed', (error: Error) => log.error(describeError(error), 'broker reconnecting gave up'));
+  connection.on('blocked', (reason: unknown) => {
+    blocked = true;
+    log.warn(
+      { reason: typeof reason === 'string' ? reason : undefined },
+      'broker blocked the connection, not publishing',
+    );
+  });
+  connection.on('unblocked', () => {
+    blocked = false;
+    log.info({}, 'broker unblocked the connection');
+  });
   connection.on('disconnect', (error: Error) => {
     current = null;
     channel = null;
+    blocked = false; // a new connection starts unblocked; the broker sends a new notice if the alarm is still on
     log.warn(describeError(error), 'broker connection lost, reconnecting');
   });
   connection.on('connect', () => log.info({}, 'broker connected'));
@@ -173,7 +188,7 @@ export async function connectBroker(options: BrokerOptions): Promise<Broker> {
 
   return {
     publisher: { publish },
-    ready: () => channel !== null,
+    ready: () => channel !== null && !blocked,
     async close() {
       closing = true;
       await connection.close();

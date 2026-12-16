@@ -17,7 +17,18 @@ const ADAPTER_TEMPORARY_KINDS = new Set([
   'TransactionWriteConflict',
 ]);
 
-const NETWORK_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'EAI_AGAIN']);
+const NETWORK_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ECONNABORTED',
+  'ETIMEDOUT',
+  'EPIPE',
+  'EAI_AGAIN',
+  // The address resolved but the host or network is gone; the adapter rethrows these without a kind.
+  'EHOSTUNREACH',
+  'EHOSTDOWN',
+  'ENETUNREACH',
+]);
 
 // After PostgreSQL ends a session (for instance on idle_in_transaction_session_timeout), `pg` fails the next query
 // with an error that has no code at all, only one of these messages. Used only when there is no code: an error with
@@ -42,9 +53,13 @@ export function isTemporaryDatabaseError(error: unknown): boolean {
 export function isDeadlockError(error: unknown): boolean {
   let current = error;
   for (let depth = 0; depth < MAX_CAUSE_DEPTH && current instanceof Error; depth++) {
+    const cause = adapterErrorCause(current);
+    // The pg adapter keeps the SQLSTATE of a database error in `originalCode` and gives 40001 and 40P01 the same kind,
+    // so the code, not the kind, tells a deadlock from a serialization failure.
     if (
       stringProperty(current, 'code') === DEADLOCK ||
-      stringProperty(adapterErrorCause(current), 'code') === DEADLOCK
+      stringProperty(cause, 'code') === DEADLOCK ||
+      stringProperty(cause, 'originalCode') === DEADLOCK
     ) {
       return true;
     }

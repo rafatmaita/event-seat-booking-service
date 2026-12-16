@@ -850,7 +850,7 @@ export function createUserAction(): { key: string };   // one key per click; reu
   - `a keyed request survives an API crash`: hold the event lock, send a hold with a key, SIGKILL both APIs, unlock, start them; the retry with the same key is 201 and the user has exactly one hold.
   - `a lost response is replayed`: after a committed hold with a key, kill and start both APIs; the retry has the identical status and body.
 - [x] `graceful-shutdown.test.ts`: `docker compose stop worker-1 worker-2` while allocations are pending; both exit with code 0 within the grace period; after a start, every item completes once and there are no violations.
-- [x] Run `npm run test:resilience`. Expected: pass. Fix causes, not tests. For each new test that passed the first time, show it can fail, as in I01. Each new test was shown to fail with a mutation (13 in all, see `evidence/resilience-tests.txt`).
+- [x] Run `npm run test:resilience`. Expected: pass. Fix causes, not tests. For each new test that passed the first time, show it can fail, as in I01. Every new test file was shown to fail with a mutation (13 mutations in all, see `evidence/resilience-tests.txt`).
 - [x] Run `UP`, `npm test` and `npm run test:resilience` once more. Save the output of each with date, machine, versions and exit code in the two evidence files. Remove user names and local paths, and say that you did.
 - [x] Commit: `test: cover outages and record the T1-T5 run`
 
@@ -919,7 +919,7 @@ Total run time: <measured seconds>
 
 ### K02: Automated checks and final review
 
-**Priority** P0 for the review, P1 for CI · **Depends on** J01, K01 · **Covers** all rules · **Status:** planned
+**Priority** P0 for the review, P1 for CI · **Depends on** J01, K01 · **Covers** all rules · **Status:** tested
 
 **Files**
 - Create: `.github/workflows/ci.yml`, `evidence/review.md`
@@ -927,14 +927,14 @@ Total run time: <measured seconds>
 
 **Consumes** the root scripts and all evidence. **Produces** review record and fixes.
 
-- [ ] Write the workflow: install from the lockfile, format, lint, typecheck, build, unit tests; then start Compose and run core and integration tests. It cannot run before the owner publishes the repository, so describe it as not yet run.
-- [ ] Run the same commands locally. Expected: exit 0 for each.
-- [ ] Measure branch coverage of `packages/booking-core` with `@vitest/coverage-v8`, pinned to the Vitest version, over the unit and core projects. Save the figure in `evidence/` and compare it with the 90% target. Report a lower figure as it is; do not add tests without useful assertions to raise it.
-- [ ] Ask a reviewer who did not write the code to attack it in separate passes: locking and SQL, messaging and recovery, API and idempotency, security and containers, web page. Each finding needs a file, a line and a way to reproduce it.
-- [ ] Turn each confirmed finding into a failing test, then fix it. Record rejected findings with the reason.
-- [ ] Run `pnpm audit` and check that images run as a non-root user and that the repository contains no real credential. Record the results and anything that could not be checked.
-- [ ] Run `npm test`, `npm run test:resilience`, `npm run test:e2e` and `npm run load` after the last fix. Expected: exit 0. Update the evidence files if the code changed.
-- [ ] Commit: `chore: add CI checks and fix review findings`
+- [x] Write the workflow: install from the lockfile, format, lint, typecheck, build, unit tests; then start Compose and run core and integration tests. It cannot run before the owner publishes the repository, so describe it as not yet run. Written; lint runs after the build (a fresh copy failed lint before it); **it has not run on GitHub**.
+- [x] Run the same commands locally. Expected: exit 0 for each. Run in a clean copy from `git ls-files`: all exit 0.
+- [x] Measure branch coverage of `packages/booking-core` with `@vitest/coverage-v8`, pinned to the Vitest version, over the unit and core projects. Save the figure in `evidence/` and compare it with the 90% target. Report a lower figure as it is; do not add tests without useful assertions to raise it. Measured 57.14%: **the 90% target is missed** (`evidence/coverage.txt`).
+- [x] Ask a reviewer who did not write the code to attack it in separate passes: locking and SQL, messaging and recovery, API and idempotency, security and containers, web page. Each finding needs a file, a line and a way to reproduce it. Done by five AI passes, each finding checked by a second AI reader; no human reviewer (`evidence/review.md`).
+- [x] Turn each confirmed finding into a failing test, then fix it. Record rejected findings with the reason.
+- [x] Run `pnpm audit` and check that images run as a non-root user and that the repository contains no real credential. Record the results and anything that could not be checked. One high `effect` finding through the pinned Prisma remains; the gateway's master process is root (`evidence/review.md`).
+- [x] Run `npm test`, `npm run test:resilience`, `npm run test:e2e` and `npm run load` after the last fix. Expected: exit 0. Update the evidence files if the code changed.
+- [x] Commit: `chore: add CI checks and fix review findings`
 
 ### K03: Optional monitoring profile
 

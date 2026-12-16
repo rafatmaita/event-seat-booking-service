@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { queueLength } from '../support/broker.js';
 import { cancel, hold, joinWaitlist, me, mustHold, newUser } from '../support/api.js';
 import {
   createTestEvent,
@@ -18,7 +19,16 @@ import { fillSectionE, offersOf } from '../support/waitlist.js';
 let eventId: string;
 beforeEach(async () => void (eventId = await createTestEvent()));
 afterEach(() => dropTestEvent(eventId));
-afterAll(restoreWorkers); // never leave a worker paused, even after a failure
+// Workers first (never leave one paused or dead, even after a failure), then nothing may have reached the DLQ.
+let deadLettersBefore = 0;
+beforeAll(async () => void (deadLettersBefore = await queueLength('booking.dlq')));
+afterAll(async () => {
+  try {
+    await restoreWorkers();
+  } finally {
+    expect(await queueLength('booking.dlq')).toBe(deadLettersBefore);
+  }
+});
 
 describe('a process that freezes while it holds the event lock', () => {
   it('a frozen worker cannot block sales', async () => {

@@ -1,12 +1,13 @@
-I02: `npm test` and the Playwright suite, run on the final code, with the verbose reporter, so that every test is named
-(T1 to T5 are the files t1-same-seat, t2-confirm-vs-expiry, t3-worker-crash, t4-rate-limit and t5-idempotency).
-Date: 2026-12-16 (UTC). Machine: macOS 27.2.1 on arm64, Docker 29.8.2, Node v24.21.0, pnpm 12.29.0 via npx.
-Code: the I02 commits, including "fix: log a failed request once even when the client has left" (this run replaces the first one).
+K02: `npm test` (unit, core and integration projects) and the Playwright suite, run on the final code of task K02, with the
+verbose reporter, so that every test is named (T1 to T5 are the files t1-same-seat, t2-confirm-vs-expiry, t3-worker-crash,
+t4-rate-limit and t5-idempotency). This file replaces the run of task I02.
+Date: 2026-12-16. The `npm test` run below started at 06:06 UTC; the Playwright run before it ended at about 06:01 UTC. (The "Start at" lines inside use the machine's local time, UTC+3.) Machine: macOS 27.2.1 on arm64,
+Docker 29.8.2, Node v24.21.0, pnpm 12.29.0 via npx.
 The stack was rebuilt first with `docker compose up -d --build --wait` (all services healthy).
-Local paths, host names and user names were removed from the output below (the project folder is shown as "<project root>");
-no result was edited.
+Local paths were removed from the output below (the project folder is shown as "<project root>"); no result was edited.
 
 $ npm test -- --reporter=verbose
+
 
 > event-seat-booking-service@0.0.0 test
 > npm run build && vitest run --project unit --project core --project integration --passWithNoTests --reporter=verbose
@@ -23,18 +24,125 @@ Loaded Prisma config from prisma.config.ts.
 
 Prisma schema loaded from prisma/schema.prisma.
 
-✔ Generated Prisma Client (7.10.1) to ./src/generated in 30ms
+✔ Generated Prisma Client (7.10.1) to ./src/generated in 25ms
 
 
  RUN  v5.1.2 <project root>
 
- ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > server not reachable is temporary 1ms
+ ✓ |unit| tests/unit/load-report.test.ts > percentile (nearest rank) > gives 95 for 1..100 at 95 1ms
+ ✓ |unit| tests/unit/load-report.test.ts > percentile (nearest rank) > gives the only value for one value 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > percentile (nearest rank) > does not depend on the order of the values 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > formatReport > prints the labels in the required order, one per line 6ms
+ ✓ |unit| tests/unit/load-report.test.ts > formatReport > prints measured values 1ms
+ ✓ |unit| tests/unit/load-report.test.ts > formatReport > counts a network error as a failure of its own kind 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > formatReport > says none when nothing failed 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > accepts 409 and 429 as normal results 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > fails on a network error 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > fails on a 5xx answer 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > fails on answers that are not 200, 201, 409 or 429, such as 404 and 400 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > fails on a hold or confirm answered 410 or 413 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > accepts a sold-out event where every seat map answered 200 and nothing else was sent 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > fails on a double booking, a violation and a confirmed answer without booking 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > fails on a status that is normal for another operation: a 429 on the seat map or a confirm, a 201 on a confirm 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > on an event made for the run, which must end with bookings > fails when every hold was answered 429, as a broken limiter would do 1ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > on an event made for the run, which must end with bookings > fails when every hold was answered 409 1ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > on an event made for the run, which must end with bookings > fails when holds succeeded but nothing was confirmed or booked 0ms
+ ✓ |unit| tests/unit/load-report.test.ts > failures (what makes the load run exit 1) > on an event made for the run, which must end with bookings > passes for the normal run, and is not applied to an event that was given 0ms
+ ✓ |unit| tests/unit/request-rules.test.ts > fingerprint(operation, targetId, body) > ignores the order of seats and of object keys 1ms
+ ✓ |unit| tests/unit/request-rules.test.ts > fingerprint(operation, targetId, body) > changes with the seats, the target and the operation 0ms
+ ✓ |unit| tests/unit/request-rules.test.ts > fingerprint(operation, targetId, body) > accepts a missing or malformed body, because 422 is decided before validation 1ms
+ ✓ |unit| tests/unit/request-rules.test.ts > fingerprint(operation, targetId, body) > accepts any body JSON.parse can produce within the 16 KB limit, however deeply nested 11ms
+ ✓ |unit| tests/unit/request-rules.test.ts > parseUserId(rawHeader): string | null > decodes UTF-8 bytes and counts characters, not bytes 0ms
+ ✓ |unit| tests/unit/request-rules.test.ts > parseUserId(rawHeader): string | null > keeps names that are not valid UTF-8 as latin1, so different people stay different 0ms
+ ✓ |unit| tests/unit/request-rules.test.ts > parseUserId(rawHeader): string | null > rejects missing, blank and over-long values 0ms
+ ✓ |unit| tests/unit/forbidden-code.test.ts > code that must never appear (SPEC 4.1 and 5) > the patterns do catch what they are meant to catch 1ms
+ ✓ |unit| tests/unit/forbidden-code.test.ts > code that must never appear (SPEC 4.1 and 5) > finds the source files it is supposed to check 0ms
+ ✓ |unit| tests/unit/forbidden-code.test.ts > code that must never appear (SPEC 4.1 and 5) > no file matches /(?<!\.)\bnow\(\)/i 16ms
+ ✓ |unit| tests/unit/forbidden-code.test.ts > code that must never appear (SPEC 4.1 and 5) > no file matches /current_timestamp/i 6ms
+ ✓ |unit| tests/unit/forbidden-code.test.ts > code that must never appear (SPEC 4.1 and 5) > no file matches /\.nack\(/ 12ms
+ ✓ |unit| tests/unit/web-lib.test.ts > formatEventTime > shows the viewer time with the event time in brackets 14ms
+ ✓ |unit| tests/unit/web-lib.test.ts > formatEventTime > names the event day when it differs from the viewer day 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > formatEventTime > shows only the zone when viewer and event are in the same zone 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > formatEventTime > keeps Latin digits in Arabic 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > encodeUserId > parseUserId(encodeUserId(سلمى)) is the same name 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > encodeUserId > parseUserId(encodeUserId(José)) is the same name 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > encodeUserId > parseUserId(encodeUserId(😀)) is the same name 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > encodeUserId > parseUserId(encodeUserId(plain)) is the same name 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > encodeUserId > only produces characters a header can carry 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the poller > the poller never overlaps 2ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the poller > polls once per interval when the task is fast 1ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the poller > stop aborts the signal and nothing runs afterwards 1ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the poller > refresh runs the task now, or right after the running one 1ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the server clock > the server clock corrects a wrong device clock 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the server clock > stays within a second of the server over many answers at every point of the second 1ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the server clock > follows a device clock that is corrected forward, without keeping the old offset 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the server clock > ignores a missing or unreadable header, and falls back to the device clock 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > a user action > gets a valid key, and a new action gets a new one 3ms
+ ✓ |unit| tests/unit/web-lib.test.ts > error messages > every error code has a message in en 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > error messages > every error code has a message in ar 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > error messages > the Arabic messages are not copies of the English ones 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > phrases with a number > English has one and other 1ms
+ ✓ |unit| tests/unit/web-lib.test.ts > phrases with a number > Arabic uses its own form for 0, 1, 2, 3 to 10, 11 to 99 and 100 or more, in Latin digits 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > phrases with a number > Arabic waits and offers have a form for every number 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > phrases with a number > a placeholder other than the count is left for the caller 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the copy of the page > a cancelled hold says only that it is cancelled: the seats may go to the next person in line 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the copy of the page > every Arabic offer says that the seats are held for a while, not booked 0ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the copy of the page > every message is used somewhere on the page 4ms
+ ✓ |unit| tests/unit/web-lib.test.ts > the copy of the page > the event time comes in two pieces, the start and the bracket, that join to the full text 1ms
+ ✓ |unit| tests/unit/deadline-interceptor.test.ts > request deadline > turns a handler that is not done in time into a 503 SERVICE_UNAVAILABLE 24ms
+ ✓ |unit| tests/unit/deadline-interceptor.test.ts > request deadline > passes an answer that comes in time, and other errors, through unchanged 0ms
+ ✓ |unit| tests/unit/deadline-interceptor.test.ts > request deadline > answers before Nginx gives up, which would take the instance out of rotation 0ms
+ ✓ |unit| tests/unit/client-error.test.ts > answerClientError: a request Node refuses before any route > answers the standard JSON 400 with its headers and closes the connection 2ms
+ ✓ |unit| tests/unit/client-error.test.ts > answerClientError: a request Node refuses before any route > only destroys a socket that cannot be written to 0ms
+ ✓ |unit| tests/unit/safe-error-log.test.ts > describeUnexpectedError: what an unexpected error may write to the log > keeps user names and keys from a multi-line message out of the text 2ms
+ ✓ |unit| tests/unit/safe-error-log.test.ts > describeUnexpectedError: what an unexpected error may write to the log > keeps the class name, a string code, the request id and the frames 0ms
+ ✓ |unit| tests/unit/safe-error-log.test.ts > describeUnexpectedError: what an unexpected error may write to the log > drops a code that is not a short plain token, and a class name that holds odd text 0ms
+ ✓ |unit| tests/unit/safe-error-log.test.ts > describeUnexpectedError: what an unexpected error may write to the log > does not fail for things that are not errors 0ms
+ ✓ |unit| tests/unit/safe-error-log.test.ts > describePoolError: what the database pool may write to the log > names the class and the code and leaves the message out 0ms
+ ✓ |unit| tests/unit/safe-error-log.test.ts > describePoolError: what the database pool may write to the log > copes with a value that is not an error 0ms
+ ✓ |unit| tests/unit/safe-error-log.test.ts > errorFields: the detail of an error > is never copied from a raw database error, whose detail names users and keys 0ms
+ ✓ |unit| tests/unit/safe-error-log.test.ts > errorFields: the detail of an error > is copied from the limiter own error, which describeRedisFailure made safe 0ms
+ ✓ |unit| tests/unit/config.test.ts > loadApiConfig / loadWorkerConfig > works with no variables at all 1ms
+ ✓ |unit| tests/unit/config.test.ts > loadApiConfig / loadWorkerConfig > has no prefetch setting: SPEC section 5 fixes it at 3 and the pool is sized for it 1ms
+ ✓ |unit| tests/unit/config.test.ts > loadApiConfig / loadWorkerConfig > names the bad variable and does not print its value 1ms
+ ✓ |unit| tests/unit/load-cli.test.ts > npm run load: arguments > an unknown flag is a usage error with exit code 2 and no stack trace 87ms
+ ✓ |unit| tests/unit/load-cli.test.ts > npm run load: arguments > a stray word is a usage error with exit code 2 and no stack trace 70ms
+ ✓ |unit| tests/unit/contracts.test.ts > compareSeatIds > sorts numerically 2ms
+ ✓ |unit| tests/unit/contracts.test.ts > parseHoldBody > sorts valid seats and refuses the rest 0ms
+ ✓ |unit| tests/unit/contracts.test.ts > parseHoldBody > ignores unknown fields 0ms
+ ✓ |unit| tests/unit/contracts.test.ts > parseWaitlistBody > accepts a section and a count from 1 to 6 0ms
+ ✓ |unit| tests/unit/contracts.test.ts > isValidIdempotencyKey > accepts 1 to 255 printable ASCII characters 0ms
+ ✓ |unit| tests/unit/contracts.test.ts > parseUserId > counts an emoji as one character 0ms
+ ✓ |unit| tests/unit/contracts.test.ts > parseUserId > keeps a leading byte order mark, so the name stays a different user 0ms
+ ✓ |unit| tests/unit/worker-loops.test.ts > runs its rounds without any heartbeat, which only the relay may touch 53ms
+ ✓ |unit| tests/unit/worker-loops.test.ts > hands the heartbeat to the relay only, so a stuck relay turns the worker unhealthy 1ms
+ ✓ |unit| tests/unit/worker-loops.test.ts > removes the heartbeat file of the previous process before it connects to the broker 2ms
+ ✓ |unit| tests/unit/compose-startup.test.ts > compose start order > probes PostgreSQL over TCP so the temporary init server (Unix socket only) never reads as healthy 1ms
+ ✓ |unit| tests/unit/compose-startup.test.ts > compose start order > retries the migration a bounded number of times 0ms
+ ✓ |unit| tests/unit/compose-startup.test.ts > compose connection URLs > lets DATABASE_URL and AMQP_URL from the environment replace the built-in URLs, like REDIS_URL 0ms
+ ✓ |unit| tests/unit/compose-startup.test.ts > compose connection URLs > offers them in .env.example only as comments, so copying the file keeps the parts working on their own 0ms
+ ✓ |unit| tests/unit/worker-resilience.test.ts > a heartbeat that cannot be written is reported and the relay keeps publishing 62ms
+ ✓ |unit| tests/unit/worker-resilience.test.ts > a database that is away for a moment is a warning, and the loop goes on 33ms
+ ✓ |unit| tests/unit/hold-rate-limiter.test.ts > describeRedisFailure: what a failed limiter command may write to the log > names the class, the Redis error word and the request, without user id, key or message text 2ms
+ ✓ |unit| tests/unit/hold-rate-limiter.test.ts > describeRedisFailure: what a failed limiter command may write to the log > writes only the class when the message has no Redis error word 0ms
+ ✓ |unit| tests/unit/hold-rate-limiter.test.ts > describeRedisFailure: what a failed limiter command may write to the log > does not fail on a thrown value that is not an error 0ms
+ ✓ |unit| tests/unit/messaging.test.ts > withHeartbeat > adds the 15 s AMQP heartbeat and keeps the rest of the URL 1ms
+ ✓ |unit| tests/unit/messaging.test.ts > withHeartbeat > keeps a heartbeat that the URL already names 0ms
+ ✓ |unit| tests/unit/messaging.test.ts > describeError > names the class and code and leaves the message out 0ms
+ ✓ |unit| tests/unit/messaging.test.ts > describeError for a broker that refuses or closes a connection > keeps the numeric reply code of a connection that was open and is closed by the broker 0ms
+ ✓ |unit| tests/unit/messaging.test.ts > describeError for a broker that refuses or closes a connection > takes the reply code and name from a refused handshake, which amqplib reports without a code property 0ms
+ ✓ |unit| tests/unit/messaging.test.ts > describeError for a broker that refuses or closes a connection > does not take anything from a message that only resembles a refused handshake 0ms
+ ✓ |unit| tests/unit/messaging.test.ts > describeError for a broker that refuses or closes a connection > drops a code that is not a short token or an integer 0ms
+ ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > server not reachable is temporary 2ms
  ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > lock timeout is temporary 0ms
  ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > server shutting down is temporary 0ms
  ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > too many connections is temporary 0ms
  ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > pool timeout is temporary 0ms
  ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > transaction timeout is temporary 0ms
  ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > connection reset is temporary 0ms
+ ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > host unreachable is temporary 0ms
+ ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > host down is temporary 0ms
+ ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > network unreachable is temporary 0ms
  ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > lost connection without any code is temporary 0ms
  ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > pg reports a terminated connection is temporary 0ms
  ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > wrapped in another error is temporary 0ms
@@ -45,57 +153,15 @@ Prisma schema loaded from prisma/schema.prisma.
  ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > a string is not temporary 0ms
  ✓ |unit| tests/unit/database-errors.test.ts > isTemporaryDatabaseError > nothing is not temporary 0ms
  ✓ |unit| tests/unit/database-errors.test.ts > isDeadlockError > finds 40P01 as a code, in the adapter cause and in a wrapped error 0ms
+ ✓ |unit| tests/unit/database-errors.test.ts > isDeadlockError > finds the deadlock in the shape the pinned pg adapter really produces 0ms
+ ✓ |unit| tests/unit/database-errors.test.ts > isDeadlockError > does not take a serialization failure for a deadlock, though the adapter gives both the same kind 0ms
  ✓ |unit| tests/unit/database-errors.test.ts > isDeadlockError > is false for other temporary errors 0ms
- ✓ |unit| tests/unit/hold-rate-limiter.test.ts > describeRedisFailure: what a failed limiter command may write to the log > names the class, the Redis error word and the request, without user id, key or message text 3ms
- ✓ |unit| tests/unit/hold-rate-limiter.test.ts > describeRedisFailure: what a failed limiter command may write to the log > writes only the class when the message has no Redis error word 0ms
- ✓ |unit| tests/unit/hold-rate-limiter.test.ts > describeRedisFailure: what a failed limiter command may write to the log > does not fail on a thrown value that is not an error 0ms
- ✓ |unit| tests/unit/request-rules.test.ts > fingerprint(operation, targetId, body) > ignores the order of seats and of object keys 1ms
- ✓ |unit| tests/unit/request-rules.test.ts > fingerprint(operation, targetId, body) > changes with the seats, the target and the operation 0ms
- ✓ |unit| tests/unit/request-rules.test.ts > fingerprint(operation, targetId, body) > accepts a missing or malformed body, because 422 is decided before validation 0ms
- ✓ |unit| tests/unit/request-rules.test.ts > fingerprint(operation, targetId, body) > accepts any body JSON.parse can produce within the 16 KB limit, however deeply nested 10ms
- ✓ |unit| tests/unit/request-rules.test.ts > parseUserId(rawHeader): string | null > decodes UTF-8 bytes and counts characters, not bytes 0ms
- ✓ |unit| tests/unit/request-rules.test.ts > parseUserId(rawHeader): string | null > keeps names that are not valid UTF-8 as latin1, so different people stay different 0ms
- ✓ |unit| tests/unit/request-rules.test.ts > parseUserId(rawHeader): string | null > rejects missing, blank and over-long values 0ms
- ✓ |unit| tests/unit/forbidden-code.test.ts > code that must never appear (SPEC 4.1 and 5) > the patterns do catch what they are meant to catch 1ms
- ✓ |unit| tests/unit/forbidden-code.test.ts > code that must never appear (SPEC 4.1 and 5) > finds the source files it is supposed to check 0ms
- ✓ |unit| tests/unit/forbidden-code.test.ts > code that must never appear (SPEC 4.1 and 5) > no file matches /(?<!\.)\bnow\(\)/i 18ms
- ✓ |unit| tests/unit/forbidden-code.test.ts > code that must never appear (SPEC 4.1 and 5) > no file matches /current_timestamp/i 3ms
- ✓ |unit| tests/unit/forbidden-code.test.ts > code that must never appear (SPEC 4.1 and 5) > no file matches /\.nack\(/ 3ms
- ✓ |unit| tests/unit/safe-error-log.test.ts > describeUnexpectedError: what an unexpected error may write to the log > keeps user names and keys from a multi-line message out of the text 5ms
- ✓ |unit| tests/unit/safe-error-log.test.ts > describeUnexpectedError: what an unexpected error may write to the log > keeps the class name, a string code, the request id and the frames 1ms
- ✓ |unit| tests/unit/safe-error-log.test.ts > describeUnexpectedError: what an unexpected error may write to the log > drops a code that is not a short plain token, and a class name that holds odd text 0ms
- ✓ |unit| tests/unit/safe-error-log.test.ts > describeUnexpectedError: what an unexpected error may write to the log > does not fail for things that are not errors 0ms
- ✓ |unit| tests/unit/safe-error-log.test.ts > describePoolError: what the database pool may write to the log > names the class and the code and leaves the message out 0ms
- ✓ |unit| tests/unit/safe-error-log.test.ts > describePoolError: what the database pool may write to the log > copes with a value that is not an error 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > formatEventTime > shows the viewer time with the event time in brackets 20ms
- ✓ |unit| tests/unit/web-lib.test.ts > formatEventTime > names the event day when it differs from the viewer day 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > formatEventTime > shows only the zone when viewer and event are in the same zone 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > formatEventTime > keeps Latin digits in Arabic 1ms
- ✓ |unit| tests/unit/web-lib.test.ts > encodeUserId > parseUserId(encodeUserId(سلمى)) is the same name 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > encodeUserId > parseUserId(encodeUserId(José)) is the same name 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > encodeUserId > parseUserId(encodeUserId(😀)) is the same name 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > encodeUserId > parseUserId(encodeUserId(plain)) is the same name 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > encodeUserId > only produces characters a header can carry 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > the poller > the poller never overlaps 6ms
- ✓ |unit| tests/unit/web-lib.test.ts > the poller > polls once per interval when the task is fast 2ms
- ✓ |unit| tests/unit/web-lib.test.ts > the poller > stop aborts the signal and nothing runs afterwards 1ms
- ✓ |unit| tests/unit/web-lib.test.ts > the poller > refresh runs the task now, or right after the running one 1ms
- ✓ |unit| tests/unit/web-lib.test.ts > the server clock > the server clock corrects a wrong device clock 1ms
- ✓ |unit| tests/unit/web-lib.test.ts > the server clock > stays within a second of the server over many answers at every point of the second 1ms
- ✓ |unit| tests/unit/web-lib.test.ts > the server clock > follows a device clock that is corrected forward, without keeping the old offset 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > the server clock > ignores a missing or unreadable header, and falls back to the device clock 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > a user action > gets a valid key, and a new action gets a new one 4ms
- ✓ |unit| tests/unit/web-lib.test.ts > error messages > every error code has a message in en 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > error messages > every error code has a message in ar 1ms
- ✓ |unit| tests/unit/web-lib.test.ts > error messages > the Arabic messages are not copies of the English ones 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > phrases with a number > English has one and other 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > phrases with a number > Arabic uses its own form for 0, 1, 2, 3 to 10, 11 to 99 and 100 or more, in Latin digits 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > phrases with a number > Arabic waits and offers have a form for every number 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > phrases with a number > a placeholder other than the count is left for the caller 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > the copy of the page > a cancelled hold says only that it is cancelled: the seats may go to the next person in line 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > the copy of the page > every Arabic offer says that the seats are held for a while, not booked 0ms
- ✓ |unit| tests/unit/web-lib.test.ts > the copy of the page > every message is used somewhere on the page 6ms
- ✓ |unit| tests/unit/web-lib.test.ts > the copy of the page > the event time comes in two pieces, the start and the bracket, that join to the full text 1ms
+ ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > gives the first fitting entry adjacent seats 1ms
+ ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > does not treat the end of one row and the start of the next as adjacent 0ms
+ ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > falls back to the lowest-numbered seats 0ms
+ ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > sorts numerically, so row 10 comes after row 2 0ms
+ ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > skips an entry that does not fit and never gives one seat to two entries 0ms
+ ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > handles nobody waiting and nothing available 0ms
  ✓ |unit| tests/unit/work-envelope.test.ts > parseWorkEnvelope > round-trips a valid hold.expire envelope 1ms
  ✓ |unit| tests/unit/work-envelope.test.ts > parseWorkEnvelope > round-trips a valid waitlist.allocate envelope 0ms
  ✓ |unit| tests/unit/work-envelope.test.ts > parseWorkEnvelope > returns null for invalid JSON 0ms
@@ -107,155 +173,147 @@ Prisma schema loaded from prisma/schema.prisma.
  ✓ |unit| tests/unit/work-envelope.test.ts > parseWorkEnvelope > returns null for waitlist.allocate with section F 0ms
  ✓ |unit| tests/unit/work-envelope.test.ts > parseWorkEnvelope > returns null for a missing messageId 0ms
  ✓ |unit| tests/unit/work-envelope.test.ts > parseWorkEnvelope > returns null for a correlationId that is a number 0ms
- ✓ |unit| tests/unit/config.test.ts > loadApiConfig / loadWorkerConfig > works with no variables at all 2ms
- ✓ |unit| tests/unit/config.test.ts > loadApiConfig / loadWorkerConfig > names the bad variable and does not print its value 1ms
- ✓ |unit| tests/unit/contracts.test.ts > compareSeatIds > sorts numerically 2ms
- ✓ |unit| tests/unit/contracts.test.ts > parseHoldBody > sorts valid seats and refuses the rest 1ms
- ✓ |unit| tests/unit/contracts.test.ts > parseHoldBody > ignores unknown fields 0ms
- ✓ |unit| tests/unit/contracts.test.ts > parseWaitlistBody > accepts a section and a count from 1 to 6 0ms
- ✓ |unit| tests/unit/contracts.test.ts > isValidIdempotencyKey > accepts 1 to 255 printable ASCII characters 0ms
- ✓ |unit| tests/unit/contracts.test.ts > parseUserId > counts an emoji as one character 0ms
- ✓ |unit| tests/unit/contracts.test.ts > parseUserId > keeps a leading byte order mark, so the name stays a different user 0ms
- ✓ |unit| tests/unit/messaging.test.ts > withHeartbeat > adds the 15 s AMQP heartbeat and keeps the rest of the URL 2ms
- ✓ |unit| tests/unit/messaging.test.ts > withHeartbeat > keeps a heartbeat that the URL already names 0ms
- ✓ |unit| tests/unit/messaging.test.ts > describeError > names the class and code and leaves the message out 0ms
- ✓ |unit| tests/unit/messaging.test.ts > describeError for a broker that refuses or closes a connection > keeps the numeric reply code of a connection that was open and is closed by the broker 0ms
- ✓ |unit| tests/unit/messaging.test.ts > describeError for a broker that refuses or closes a connection > takes the reply code and name from a refused handshake, which amqplib reports without a code property 0ms
- ✓ |unit| tests/unit/messaging.test.ts > describeError for a broker that refuses or closes a connection > does not take anything from a message that only resembles a refused handshake 1ms
- ✓ |unit| tests/unit/messaging.test.ts > describeError for a broker that refuses or closes a connection > drops a code that is not a short token or an integer 0ms
- ✓ |unit| tests/unit/nginx-config.test.ts > nginx.conf: every error Nginx produces has a JSON body > maps 502, 503 and 504 to the one 503 JSON answer 2ms
+ ✓ |unit| tests/unit/nginx-config.test.ts > nginx.conf: every error Nginx produces has a JSON body > maps 502, 503 and 504 to the one 503 JSON answer 1ms
  ✓ |unit| tests/unit/nginx-config.test.ts > nginx.conf: every error Nginx produces has a JSON body > answers 405 and 501 in JSON, and refuses methods the API does not use before they reach Node 0ms
- ✓ |unit| tests/unit/compose-startup.test.ts > compose start order > probes PostgreSQL over TCP so the temporary init server (Unix socket only) never reads as healthy 1ms
- ✓ |unit| tests/unit/compose-startup.test.ts > compose start order > retries the migration a bounded number of times 0ms
- ✓ |unit| tests/unit/worker-loops.test.ts > runs its rounds without any heartbeat, which only the relay may touch 52ms
- ✓ |unit| tests/unit/worker-loops.test.ts > hands the heartbeat to the relay only, so a stuck relay turns the worker unhealthy 1ms
- ✓ |unit| tests/unit/work-log-fields.test.ts > workLogFields > carries the id of the message, its type and the request id of the call that caused it, and no payload 1ms
- ✓ |unit| tests/unit/work-log-fields.test.ts > workLogFields > is empty for a message that could not be read 0ms
- ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > gives the first fitting entry adjacent seats 1ms
- ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > does not treat the end of one row and the start of the next as adjacent 0ms
- ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > falls back to the lowest-numbered seats 0ms
- ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > sorts numerically, so row 10 comes after row 2 0ms
- ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > skips an entry that does not fit and never gives one seat to two entries 0ms
- ✓ |unit| tests/unit/allocation.test.ts > allocateSeats(available, waiting): R7 as a pure function > handles nobody waiting and nothing available 0ms
- ✓ |unit| tests/unit/worker-resilience.test.ts > a heartbeat that cannot be written is reported and the relay keeps publishing 62ms
- ✓ |unit| tests/unit/worker-resilience.test.ts > a database that is away for a moment is a warning, and the loop goes on 31ms
+ ✓ |unit| tests/unit/nginx-config.test.ts > nginx.conf: every error Nginx produces has a JSON body > answers 505 and its own 500 in JSON as well 0ms
  ✓ |unit| tests/unit/worker-resilience.test.ts > any other failure of a round is an error, and the loop goes on 31ms
  ✓ |unit| tests/unit/worker-resilience.test.ts > a deadlock is an error, although it is temporary, and the loop goes on 31ms
  ✓ |unit| tests/unit/worker-resilience.test.ts > a heartbeat file that cannot be written is logged once, and again only when that changes 2ms
- ✓ |unit| tests/unit/log-redaction.test.ts > the request logger > writes the request id and leaves out the user, the key, the body, other headers and the query 65ms
- ✓ |unit| tests/unit/log-redaction.test.ts > the request logger > writes one line for one request 55ms
- ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > a deadlock gives status 503 and one line at level 50 56ms
+ ✓ |unit| tests/unit/work-log-fields.test.ts > workLogFields > carries the id of the message, its type and the request id of the call that caused it, and no payload 1ms
+ ✓ |unit| tests/unit/work-log-fields.test.ts > workLogFields > is empty for a message that could not be read 0ms
+ ✓ |unit| tests/unit/load-cli.test.ts > npm run load: arguments > a seed that is not a number is a usage error with exit code 2 and no stack trace 82ms
+ ✓ |unit| tests/unit/load-cli.test.ts > npm run load: arguments > a negative seed is a usage error with exit code 2 and no stack trace 58ms
+ ✓ |unit| tests/unit/log-redaction.test.ts > the request logger > writes the request id and leaves out the user, the key, the body, other headers and the query 68ms
+ ✓ |unit| tests/unit/load-cli.test.ts > npm run load: arguments > a seed above 32 bits is a usage error with exit code 2 and no stack trace 52ms
+ ✓ |unit| tests/unit/load-cli.test.ts > npm run load: arguments > a window of 0 seconds is a usage error with exit code 2 and no stack trace 50ms
+ ✓ |unit| tests/unit/log-redaction.test.ts > the request logger > writes one line for one request 56ms
+ ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > a deadlock gives status 503 and one line at level 50 55ms
+ ✓ |unit| tests/unit/load-cli.test.ts > npm run load: arguments > more than 60 seconds is a usage error with exit code 2 and no stack trace 50ms
+ ✓ |unit| tests/unit/load-cli.test.ts > npm run load: arguments > no users is a usage error with exit code 2 and no stack trace 50ms
  ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > a deadlock wrapped by Prisma (P2010) gives status 503 and one line at level 50 53ms
- ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > a lock timeout gives status 503 and one line at level 40 52ms
+ ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > a lock timeout gives status 503 and one line at level 40 54ms
  ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > an unexpected error gives status 500 and one line at level 50 53ms
  ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > a deadlock is still logged at its level when the client left before the handler failed 128ms
- ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > an unexpected error is still logged at its level when the client left before the handler failed 129ms
- ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > a lock timeout is still logged at its level when the client left before the handler failed 127ms
- ✓ |core| tests/core/broker-abort.test.ts > connectBroker: an aborted connection > counts as closing, so the publisher channel is not reopened and nothing keeps running 2569ms
- ✓ |core| tests/core/transaction.test.ts > lockEvent and the clock > the clock is read after the lock is granted 312ms
- ✓ |core| tests/core/transaction.test.ts > lockEvent and the clock > an event that does not exist gives null 2ms
- ✓ |core| tests/core/transaction.test.ts > lockEvent and the clock > a lock that cannot be obtained is a temporary error 10010ms
- ✓ |core| tests/core/transaction.test.ts > lockEvent and the clock > takes the event lock with the exact statement that T2 looks for 9ms
- ✓ |core| tests/core/transaction.test.ts > work items > work with the same key is inserted once 13ms
- ✓ |core| tests/core/transaction.test.ts > work items > hold expiry work is due when the hold expires, and completing it is recorded 28ms
- ✓ |core| tests/core/transaction.test.ts > work items > a transaction that fails leaves nothing behind 2ms
- ✓ |core| tests/core/transaction.test.ts > isTemporaryDatabaseError > a connection ended by the server is a temporary error, and the pool recovers 20ms
- ✓ |core| tests/core/transaction.test.ts > isTemporaryDatabaseError > a session ended by the idle-in-transaction timeout is a temporary error 6010ms
- ✓ |core| tests/core/transaction.test.ts > isTemporaryDatabaseError > a mistake in the query or the code is not temporary 1ms
- ✓ |core| tests/core/broker.test.ts > connectBroker > gives up on a broker that accepts the TCP connection but never answers, and tries again 517ms
+ ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > an unexpected error is still logged at its level when the client left before the handler failed 131ms
+ ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > a lock timeout is still logged at its level when the client left before the handler failed 130ms
+ ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > the late line of a lock timeout carries the status the client would have got 131ms
+ ✓ |unit| tests/unit/log-redaction.test.ts > what the request logger writes for a failed request > the late line of an unexpected error carries the status the client would have got 130ms
+ ✓ |core| tests/core/transaction.test.ts > lockEvent and the clock > the clock is read after the lock is granted 322ms
+ ✓ |core| tests/core/transaction.test.ts > lockEvent and the clock > an event that does not exist gives null 4ms
+ ✓ |core| tests/core/transaction.test.ts > lockEvent and the clock > a lock that cannot be obtained is a temporary error 10012ms
+ ✓ |core| tests/core/transaction.test.ts > lockEvent and the clock > takes the event lock with the exact statement that T2 looks for 14ms
+ ✓ |core| tests/core/transaction.test.ts > work items > work with the same key is inserted once 9ms
+ ✓ |core| tests/core/transaction.test.ts > work items > hold expiry work is due when the hold expires, and completing it is recorded 12ms
+ ✓ |core| tests/core/transaction.test.ts > work items > a transaction that fails leaves nothing behind 3ms
+ ✓ |core| tests/core/transaction.test.ts > isTemporaryDatabaseError > a connection ended by the server is a temporary error, and the pool recovers 18ms
+ ✓ |core| tests/core/transaction.test.ts > isTemporaryDatabaseError > a session ended by the idle-in-transaction timeout is a temporary error 6022ms
+ ✓ |core| tests/core/transaction.test.ts > isTemporaryDatabaseError > a mistake in the query or the code is not temporary 2ms
+ ✓ |core| tests/core/broker.test.ts > connectBroker > gives up on a broker that accepts the TCP connection but never answers, and tries again 533ms
  ✓ |core| tests/core/broker.test.ts > connectBroker > logs the reply code and name, and no credentials, when the broker refuses the login 1555ms
- ✓ |core| tests/core/broker.test.ts > connectBroker > reports a returned publish and publishes again after the queue binding was deleted 1060ms
- ✓ |core| tests/core/reconciler.test.ts > resendStuckWork > work published long ago is sent again with the same id 46ms
- ✓ |core| tests/core/reconciler.test.ts > resendStuckWork > each re-send waits longer 4ms
+ ✓ |core| tests/core/broker.test.ts > connectBroker > reports a returned publish and publishes again after the queue binding was deleted 1075ms
+ ✓ |core| tests/core/broker.test.ts > connectBroker > is not ready while the broker has blocked the connection (resource alarm), and ready again after 132ms
+ ✓ |core| tests/core/consumer-supervisor.test.ts > superviseConsumers > starts one new set of consumers on a new channel when the consumer channel closes, and it delivers 189ms
+ ✓ |core| tests/core/consumer-supervisor.test.ts > superviseConsumers > leaves exactly one set after a first reopen that fails with a channel error 1281ms
+ ✓ |core| tests/core/consumer-supervisor.test.ts > superviseConsumers > stop() leaves no consumer, also after a failed reopen 795ms
+ ✓ |core| tests/core/consumer-supervisor.test.ts > superviseConsumers > a declare that fails closes only its own channel: the connection and a publisher channel stay alive 330ms
+ ✓ |core| tests/core/broker-abort.test.ts > connectBroker: an aborted connection > counts as closing, so the publisher channel is not reopened and nothing keeps running 2568ms
+ ✓ |core| tests/core/confirm-vs-expiry.test.ts > confirm and expiry contending for the event lock > confirm queued first, the deadline passes while it waits: the confirm is refused and the expiry releases the seat 938ms
+ ✓ |core| tests/core/confirm-vs-expiry.test.ts > confirm and expiry contending for the event lock > expiry queued first, the deadline passes while it waits: the seat is released and the confirm is refused 888ms
+ ✓ |core| tests/core/confirm-vs-expiry.test.ts > confirm and expiry contending for the event lock > confirm queued first, the deadline has not passed when the lock is released: the booking stands and the expiry changes nothing 90ms
+ ✓ |core| tests/core/confirm-vs-expiry.test.ts > confirm and expiry contending for the event lock > an expiry message for a hold that was confirmed in the meantime releases nothing, even with its row open and the hold overdue 26ms
+ ✓ |core| tests/core/consumer-verdicts.test.ts > the verdict decides where a message goes > ack removes the message and nothing else happens to it 525ms
+ ✓ |core| tests/core/consumer-verdicts.test.ts > the verdict decides where a message goes > dead-letter rejects without requeue: the message goes to the dead-letter queue and is not retried 553ms
+ ✓ |core| tests/core/consumer-verdicts.test.ts > the verdict decides where a message goes > a handler that throws > is rejected with requeue, delivered again and its error is recorded, never dead-lettered 552ms
+ ✓ |core| tests/core/consumer-verdicts.test.ts > a consumer channel that closes on its own > is reported, so the owner can start new consumers 14ms
+ ✓ |core| tests/core/consumer-verdicts.test.ts > a consumer channel that closes on its own > is not reported when stop() closed it 522ms
+ ✓ |core| tests/core/deadlock-error.test.ts > a real deadlock is recognised as a deadlock and as temporary 1038ms
+ ✓ |core| tests/core/maintenance-failures.test.ts > repairMissingWork when one event fails > still repairs the other events, and reports the failure with its event 49ms
+ ✓ |core| tests/core/maintenance-failures.test.ts > repairMissingWork when one event fails > without a failure handler, every event is tried and the first failure is thrown 9ms
+ ✓ |core| tests/core/maintenance-failures.test.ts > an outbox row that does not parse > is logged with its id and not published 2ms
+ ✓ |core| tests/core/reconciler.test.ts > resendStuckWork > work published long ago is sent again with the same id 36ms
+ ✓ |core| tests/core/reconciler.test.ts > resendStuckWork > each re-send waits longer 3ms
  ✓ |core| tests/core/reconciler.test.ts > resendStuckWork > finished work is never sent again 2ms
  ✓ |core| tests/core/reconciler.test.ts > repairMissingWork > repair recreates lost work 10ms
- ✓ |core| tests/core/reconciler.test.ts > repairMissingWork > a finished expiry row of a hold that is still active is reopened 8ms
- ✓ |core| tests/core/reconciler.test.ts > cleanUp > clean-up removes only what is over 11ms
- ✓ |core| tests/core/consumer-supervisor.test.ts > superviseConsumers > starts one new set of consumers on a new channel when the consumer channel closes, and it delivers 194ms
- ✓ |core| tests/core/consumer-supervisor.test.ts > superviseConsumers > leaves exactly one set after a first reopen that fails with a channel error 1282ms
- ✓ |core| tests/core/consumer-supervisor.test.ts > superviseConsumers > stop() leaves no consumer, also after a failed reopen 776ms
- ✓ |core| tests/core/consumer-supervisor.test.ts > superviseConsumers > a declare that fails closes only its own channel: the connection and a publisher channel stay alive 321ms
- ✓ |core| tests/core/consumer-verdicts.test.ts > the verdict decides where a message goes > ack removes the message and nothing else happens to it 556ms
- ✓ |core| tests/core/consumer-verdicts.test.ts > the verdict decides where a message goes > dead-letter rejects without requeue: the message goes to the dead-letter queue and is not retried 548ms
- ✓ |core| tests/core/consumer-verdicts.test.ts > the verdict decides where a message goes > a handler that throws > is rejected with requeue, delivered again and its error is recorded, never dead-lettered 548ms
- ✓ |core| tests/core/consumer-verdicts.test.ts > a consumer channel that closes on its own > is reported, so the owner can start new consumers 12ms
- ✓ |core| tests/core/consumer-verdicts.test.ts > a consumer channel that closes on its own > is not reported when stop() closed it 517ms
- ✓ |core| tests/core/maintenance-failures.test.ts > repairMissingWork when one event fails > still repairs the other events, and reports the failure with its event 49ms
- ✓ |core| tests/core/maintenance-failures.test.ts > repairMissingWork when one event fails > without a failure handler, every event is tried and the first failure is thrown 8ms
- ✓ |core| tests/core/maintenance-failures.test.ts > an outbox row that does not parse > is logged with its id and not published 2ms
- ✓ |core| tests/core/relay.test.ts > claimDue > two relays never claim the same row 38ms
+ ✓ |core| tests/core/reconciler.test.ts > repairMissingWork > a finished expiry row of a hold that is still active is reopened 5ms
+ ✓ |core| tests/core/reconciler.test.ts > cleanUp > clean-up removes only what is over 6ms
+ ✓ |core| tests/core/relay.test.ts > claimDue > two relays never claim the same row 40ms
  ✓ |core| tests/core/relay.test.ts > claimDue > work for the future is not claimed 3ms
  ✓ |core| tests/core/relay.test.ts > claimDue > returns a valid envelope and the lease as text with microseconds 2ms
  ✓ |core| tests/core/relay.test.ts > markPublished > a confirmed message is marked once, and not after the claim changed 4ms
  ✓ |core| tests/core/relay.test.ts > markPublished > does not mark completed work 2ms
  ✓ |core| tests/core/relay.test.ts > relayOnce > publishes due work and marks it published 4ms
  ✓ |core| tests/core/relay.test.ts > relayOnce > a returned publish stays due: not published, and claimable again once the lease has passed 4ms
- ✓ |core| tests/core/relay.test.ts > relayOnce > a failed publish stays due: not published, and claimable again once the lease has passed 4ms
- ✓ |core| tests/core/relay.test.ts > relayOnce failure reports > reports a returned publish with its message id and type 3ms
+ ✓ |core| tests/core/relay.test.ts > relayOnce > a failed publish stays due: not published, and claimable again once the lease has passed 5ms
+ ✓ |core| tests/core/relay.test.ts > relayOnce failure reports > reports a returned publish with its message id and type 2ms
  ✓ |core| tests/core/relay.test.ts > recordFailure > writes last_error 2ms
  ✓ |core| tests/core/handle-delivery.test.ts > handleDelivery > an early message is rescheduled, not completed 46ms
- ✓ |core| tests/core/handle-delivery.test.ts > handleDelivery > the same expiry handled twice in parallel takes effect once 11ms
- ✓ |core| tests/core/handle-delivery.test.ts > handleDelivery > a message whose outbox row is gone is acknowledged 8ms
+ ✓ |core| tests/core/handle-delivery.test.ts > handleDelivery > the same expiry handled twice in parallel takes effect once 12ms
+ ✓ |core| tests/core/handle-delivery.test.ts > handleDelivery > a message whose outbox row is gone is acknowledged 9ms
  ✓ |core| tests/core/handle-delivery.test.ts > handleDelivery > an unreadable message goes to the DLQ 0ms
- ✓ |core| tests/core/seed.test.ts > seed > repeating the seed changes nothing 68ms
- ✓ |core| tests/core/seed.test.ts > seed > refuses a database that is not UTF-8 93ms
- ✓ |core| tests/core/consumer.test.ts > startConsumers > subscribes again after the broker cancels a consumer because its queue was deleted 273ms
- ✓ |core| tests/core/deadline.test.ts > confirmLockedHold at the deadline > one microsecond before the deadline succeeds 49ms
+ ✓ |core| tests/core/consumer.test.ts > startConsumers > subscribes again after the broker cancels a consumer because its queue was deleted 270ms
+ ✓ |core| tests/core/seed.test.ts > seed > repeating the seed changes nothing 73ms
+ ✓ |core| tests/core/seed.test.ts > seed > refuses a database that is not UTF-8 56ms
+ ✓ |core| tests/core/deadline.test.ts > confirmLockedHold at the deadline > one microsecond before the deadline succeeds 43ms
  ✓ |core| tests/core/deadline.test.ts > confirmLockedHold at the deadline > exactly at the deadline is HOLD_EXPIRED 4ms
  ✓ |core| tests/core/deadline.test.ts > confirmLockedHold at the deadline > one microsecond after is HOLD_EXPIRED 3ms
- ✓ |core| tests/core/deadline.test.ts > confirmLockedHold at the deadline > confirming reconsiders the owner where they still wait 9ms
- ✓ |core| tests/core/release.test.ts > releaseHold > seats go to handoff only in sections where someone waits 44ms
- ✓ |core| tests/core/release.test.ts > releaseHold > the ended hold's owner is reconsidered where they still wait 7ms
- ✓ |core| tests/core/release.test.ts > createHold > releases the overdue hold of the same user and then holds the new seats 9ms
+ ✓ |core| tests/core/deadline.test.ts > confirmLockedHold at the deadline > confirming reconsiders the owner where they still wait 8ms
+ ✓ |core| tests/core/release.test.ts > releaseHold > seats go to handoff only in sections where someone waits 43ms
+ ✓ |core| tests/core/release.test.ts > releaseHold > the ended hold's owner is reconsidered where they still wait 6ms
+ ✓ |core| tests/core/release.test.ts > createHold > releases the overdue hold of the same user and then holds the new seats 8ms
+ ✓ |core| tests/core/load-verify.test.ts > load verify can fail > reports nothing on an event with no traffic 19ms
+ ✓ |core| tests/core/load-verify.test.ts > load verify can fail > counts a confirmed answer whose booking does not exist 6ms
+ ✓ |core| tests/core/load-verify.test.ts > load verify can fail > counts a booking id that belongs to another event as missing 11ms
+ ✓ |core| tests/core/load-verify.test.ts > load verify can fail > flags an invariant violation from tests/invariants.sql 6ms
+ ✓ |core| tests/core/load-verify.test.ts > load verify can fail > flags booked seats that differ from booking_seats rows 6ms
+ ✓ |core| tests/core/load-verify.test.ts > load verify can fail > counts a seat with two booking_seats rows once the unique index is out of the way 8ms
+ ✓ |core| tests/core/load-verify.test.ts > load verify can fail > flags more booked seats than the event was made with (500 for an event the load run created) 11ms
+ ✓ |core| tests/core/load-verify.test.ts > load verify can fail > flags an event that has other than the expected number of seats 5ms
 stdout | tests/integration/t2-confirm-vs-expiry.test.ts > T2: confirm and expiry at the same moment > 50 races through the real worker each end in exactly one consistent result
-T2 winners: confirm 22, expiry 28
+T2 winners: confirm 20, expiry 30
 
- ✓ |integration| tests/integration/t2-confirm-vs-expiry.test.ts > T2: confirm and expiry at the same moment > 50 races through the real worker each end in exactly one consistent result 9782ms
- ✓ |integration| tests/integration/t2-confirm-vs-expiry.test.ts > T2: confirm and expiry at the same moment > a confirm sent before the deadline but unblocked after it is refused 578ms
- ✓ |integration| tests/integration/t2-confirm-vs-expiry.test.ts > T2: confirm and expiry at the same moment > well before the deadline confirm wins, and the expiry that follows changes nothing 2532ms
- ✓ |integration| tests/integration/error-log-once.test.ts > a 5xx is logged once > a 503 from the lock timeout is one line, with the status and the error class but no user data 10742ms
- ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > a key is usable again after 24 hours 37ms
- ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > a malformed key (256 characters) is 400 and nothing is stored 2ms
- ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > a malformed key (a character outside printable ASCII) is 400 and nothing is stored 3ms
- ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > two users can use the same key 13ms
- ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > a server error is not stored 10032ms
- ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > a body that is not JSON is 400 and nothing is stored 7ms
- ✓ |integration| tests/integration/t3-worker-crash.test.ts > T3: a worker dies while giving released seats to the waitlist > SIGKILL after the first write and before commit: rolled back, then offered exactly once 2821ms
- ✓ |integration| tests/integration/t3-worker-crash.test.ts > T3: a worker dies while giving released seats to the waitlist > the same message delivered again after commit (crash before ack) has no effect 1298ms
- ✓ |integration| tests/integration/waitlist-sections.test.ts > offers per section > one hold across two sections serves each section's own queue 522ms
- ✓ |integration| tests/integration/waitlist-sections.test.ts > offers per section > an offer can be confirmed, and one that lapses goes to the next person 767ms
- ✓ |integration| tests/integration/waitlist-sections.test.ts > GET /me while an offer exists > shows the offer as the active hold and the entry as offered, and neither once the offer is overdue 235ms
- ✓ |integration| tests/integration/waitlist-sections.test.ts > GET /me while an offer exists > drops the entry when the offer is cancelled, and the seat is on sale again 249ms
- ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > first entry that fits wins, entries that do not fit are skipped, adjacent seats are preferred 444ms
- ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > seats that are not adjacent are still offered when nothing better exists 216ms
- ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > a stranger cannot take a released seat before the waitlist is served 552ms
- ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > an expired hold is offered too, and unclaimed seats go back on sale 525ms
- ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > with nobody waiting, cancelled seats can be held again at once 40ms
- ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > a waiting user who already has a hold is skipped, keeps the place, and is reconsidered when it ends 707ms
- ✓ |integration| tests/integration/waitlist.test.ts > R7 edge cases > a waiting user whose own hold is overdue but unprocessed still keeps their turn 488ms
- ✓ |integration| tests/integration/waitlist.test.ts > R7 edge cases > a holder who also waits in the same section is served after cancel 267ms
- ✓ |integration| tests/integration/waitlist.test.ts > R7 edge cases > a holder who also waits in the same section is served after expiry 520ms
- ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > one waiting entry per section; leaving is safe to repeat and private to its owner 45ms
- ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {"section":"F","count":1} 29ms
- ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {"section":"A","count":0} 31ms
- ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {"section":"A","count":7} 29ms
- ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {"section":"A","count":1.5} 30ms
- ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {"section":"A","count":"2"} 30ms
- ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {} 29ms
- ✓ |integration| tests/integration/error-contract.test.ts > a body that is not JSON, or too large > broken JSON is 400 INVALID_REQUEST, and with a key nothing is stored 13ms
- ✓ |integration| tests/integration/error-contract.test.ts > a body that is not JSON, or too large > a text/plain body is 400 INVALID_REQUEST (SPEC defines no 415), with or without a key, and nothing is stored 4ms
+ ✓ |integration| tests/integration/t2-confirm-vs-expiry.test.ts > T2: confirm and expiry at the same moment > 50 races through the real worker each end in exactly one consistent result 10429ms
+ ✓ |integration| tests/integration/t2-confirm-vs-expiry.test.ts > T2: confirm and expiry at the same moment > a confirm sent before the deadline but unblocked after it is refused 595ms
+ ✓ |integration| tests/integration/t2-confirm-vs-expiry.test.ts > T2: confirm and expiry at the same moment > well before the deadline confirm wins, and the hold stays booked while its expiry time passes 2542ms
+ ✓ |integration| tests/integration/error-log-once.test.ts > a 5xx is logged once > a 503 from the lock timeout is one line, with the status and the error class but no user data 10700ms
+ ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > a key is usable again after 24 hours 32ms
+ ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > a malformed key (256 characters) is 400 and nothing is stored 3ms
+ ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > a malformed key (a character outside printable ASCII) is 400 and nothing is stored 2ms
+ ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > two users can use the same key 9ms
+ ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > a server error is not stored 10033ms
+ ✓ |integration| tests/integration/idempotency-rules.test.ts > idempotency rules (SPEC 7.1) > a body that is not JSON is 400 and nothing is stored 6ms
+ ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > first entry that fits wins, entries that do not fit are skipped, adjacent seats are preferred 284ms
+ ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > seats that are not adjacent are still offered when nothing better exists 230ms
+ ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > a stranger cannot take a released seat before the waitlist is served 546ms
+ ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > an expired hold is offered too, and unclaimed seats go back on sale 770ms
+ ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > with nobody waiting, cancelled seats can be held again at once 97ms
+ ✓ |integration| tests/integration/waitlist.test.ts > R7: released seats go to the waitlist > a waiting user who already has a hold is skipped, keeps the place, and is reconsidered when it ends 665ms
+ ✓ |integration| tests/integration/waitlist.test.ts > R7 edge cases > a waiting user whose own hold is overdue but unprocessed still keeps their turn 496ms
+ ✓ |integration| tests/integration/waitlist.test.ts > R7 edge cases > a holder who also waits in the same section is served after cancel 255ms
+ ✓ |integration| tests/integration/waitlist.test.ts > R7 edge cases > a holder who also waits in the same section is served after expiry 556ms
+ ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > one waiting entry per section; leaving is safe to repeat and private to its owner 100ms
+ ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {"section":"F","count":1} 94ms
+ ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {"section":"A","count":0} 89ms
+ ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {"section":"A","count":7} 93ms
+ ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {"section":"A","count":1.5} 91ms
+ ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {"section":"A","count":"2"} 93ms
+ ✓ |integration| tests/integration/waitlist.test.ts > waitlist endpoints > rejects {} 92ms
+ ✓ |integration| tests/integration/t3-worker-crash.test.ts > T3: a worker dies while giving released seats to the waitlist > SIGKILL after the first write and before commit: rolled back, then offered exactly once 2872ms
+ ✓ |integration| tests/integration/t3-worker-crash.test.ts > T3: a worker dies while giving released seats to the waitlist > the same message delivered again after commit (crash before ack) has no effect 1258ms
+ ✓ |integration| tests/integration/error-contract.test.ts > a body that is not JSON, or too large > broken JSON is 400 INVALID_REQUEST, and with a key nothing is stored 12ms
+ ✓ |integration| tests/integration/error-contract.test.ts > a body that is not JSON, or too large > a text/plain body is 400 INVALID_REQUEST (SPEC defines no 415), with or without a key, and nothing is stored 3ms
  ✓ |integration| tests/integration/error-contract.test.ts > a body that is not JSON, or too large > a application/x-www-form-urlencoded body is 400 INVALID_REQUEST (SPEC defines no 415), with or without a key, and nothing is stored 3ms
  ✓ |integration| tests/integration/error-contract.test.ts > a body that is not JSON, or too large > a application/json; charset=utf-16 body is 400 INVALID_REQUEST (SPEC defines no 415), with or without a key, and nothing is stored 3ms
  ✓ |integration| tests/integration/error-contract.test.ts > a body that is not JSON, or too large > a body just under 16 KB is still read 5ms
- ✓ |integration| tests/integration/error-contract.test.ts > a body that is not JSON, or too large > a 17 KB body is 413 PAYLOAD_TOO_LARGE from the application, and with a key nothing is stored 43ms
+ ✓ |integration| tests/integration/error-contract.test.ts > a body that is not JSON, or too large > a 17 KB body is 413 PAYLOAD_TOO_LARGE from the application, and with a key nothing is stored 44ms
  ✓ |integration| tests/integration/error-contract.test.ts > a body that is not JSON, or too large > a 2 MB body is 413 PAYLOAD_TOO_LARGE from Nginx in JSON, without an instance id 5ms
- ✓ |integration| tests/integration/error-contract.test.ts > unknown things > an unknown path is 404 in the standard shape 2ms
- ✓ |integration| tests/integration/error-contract.test.ts > unknown things > an unknown event on GET /events/:id is 404 EVENT_NOT_FOUND (event) 2ms
+ ✓ |integration| tests/integration/error-contract.test.ts > unknown things > an unknown path is 404 in the standard shape 3ms
+ ✓ |integration| tests/integration/error-contract.test.ts > unknown things > an unknown event on GET /events/:id is 404 EVENT_NOT_FOUND (event) 3ms
  ✓ |integration| tests/integration/error-contract.test.ts > unknown things > an unknown event on GET /events/:id/seats is 404 EVENT_NOT_FOUND (seat map) 3ms
  ✓ |integration| tests/integration/error-contract.test.ts > unknown things > a path with %00 gets JSON, not an HTML page 3ms
  ✓ |integration| tests/integration/error-contract.test.ts > unknown things > a path with a broken percent escape gets JSON, not an HTML page 1ms
  ✓ |integration| tests/integration/error-contract.test.ts > requests the gateway refuses itself > an X-User-Id of 9,000 characters is a JSON 400, not the Nginx HTML page 1ms
  ✓ |integration| tests/integration/error-contract.test.ts > requests the gateway refuses itself > an Idempotency-Key of 40,000 characters is a JSON 400, not the Nginx HTML page 1ms
+ ✓ |integration| tests/integration/error-contract.test.ts > requests the gateway refuses itself > headers that each fit one Nginx buffer but together pass Node's 16 KB are a JSON 400, not an empty 431 from Node 2ms
  ✓ |integration| tests/integration/error-contract.test.ts > requests the gateway refuses itself > the internal error location is not reachable from outside: a JSON 404 1ms
  ✓ |integration| tests/integration/error-contract.test.ts > headers > a success carries X-Request-Id, X-Instance-Id and no-store 3ms
  ✓ |integration| tests/integration/error-contract.test.ts > headers > a 400 carries X-Request-Id, X-Instance-Id and no-store 1ms
@@ -263,8 +321,8 @@ T2 winners: confirm 22, expiry 28
  ✓ |integration| tests/integration/error-contract.test.ts > headers > an event 404 carries X-Request-Id, X-Instance-Id and no-store 2ms
  ✓ |integration| tests/integration/error-contract.test.ts > headers > a 204 carries X-Request-Id, X-Instance-Id and no-store 2ms
  ✓ |integration| tests/integration/error-contract.test.ts > headers > a health check carries X-Request-Id, X-Instance-Id and no-store 1ms
- ✓ |integration| tests/integration/error-contract.test.ts > logs and correlation > a rejected 400 leaves exactly one log line, with the request id and none of the user data 2496ms
- ✓ |integration| tests/integration/error-contract.test.ts > logs and correlation > the work a hold creates carries the request id of the call that made it 6ms
+ ✓ |integration| tests/integration/error-contract.test.ts > logs and correlation > a rejected 400 leaves exactly one log line, with the request id and none of the user data 2515ms
+ ✓ |integration| tests/integration/error-contract.test.ts > logs and correlation > the work a hold creates carries the request id of the call that made it 7ms
  ✓ |integration| tests/integration/error-contract.test.ts > API documentation > GET /docs answers 200 without a user header, from both instances 6ms
  ✓ |integration| tests/integration/error-contract.test.ts > API documentation > the JSON document is OpenAPI 3.1, which the nullable fields need 1ms
  ✓ |integration| tests/integration/error-contract.test.ts > API documentation > the JSON document lists every path of SPEC section 6 1ms
@@ -277,79 +335,87 @@ T2 winners: confirm 22, expiry 28
  ✓ |integration| tests/integration/error-contract.test.ts > API documentation > delete /waitlist/{entryId} documents exactly the error codes of SPEC section 6 1ms
  ✓ |integration| tests/integration/error-contract.test.ts > API documentation > get /me documents exactly the error codes of SPEC section 6 1ms
  ✓ |integration| tests/integration/error-contract.test.ts > API documentation > get /health documents exactly the error codes of SPEC section 6 1ms
- ✓ |integration| tests/integration/error-contract.test.ts > API documentation > the UI assets load without a user header 12ms
- ✓ |integration| tests/integration/holds-api.test.ts > seeded event > is the Summer Concert at 20:00 in Amman, with 500 seats 22ms
- ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > returns the contract shape, lasts exactly 10 minutes, and shows as mine or held 16ms
+ ✓ |integration| tests/integration/error-contract.test.ts > API documentation > the UI assets load without a user header 11ms
+ ✓ |integration| tests/integration/waitlist-sections.test.ts > offers per section > one hold across two sections serves each section's own queue 525ms
+ ✓ |integration| tests/integration/waitlist-sections.test.ts > offers per section > an offer can be confirmed, and one that lapses goes to the next person 558ms
+ ✓ |integration| tests/integration/waitlist-sections.test.ts > GET /me while an offer exists > shows the offer as the active hold and the entry as offered, and neither once the offer is overdue 230ms
+ ✓ |integration| tests/integration/waitlist-sections.test.ts > GET /me while an offer exists > drops the entry when the offer is cancelled, and the seat is on sale again 252ms
+ ✓ |integration| tests/integration/holds-api.test.ts > seeded event > is the Summer Concert at 20:00 in Amman, with 500 seats 23ms
+ ✓ |integration| tests/integration/holds-api.test.ts > seeded event > lists the seats in the contract order: section, then row, then number (A-1-2 before A-1-10) 3ms
+ ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > returns the contract shape, lasts exactly 10 minutes, and shows as mine or held 14ms
  ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > is all or nothing and lists every unavailable seat 7ms
  ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > allows one active hold per user, even for simultaneous requests 9ms
- ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > lets a user hold again when their own hold is overdue but not yet processed 171ms
- ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > releases an overdue own hold even when the same request then gets 409 SEAT_UNAVAILABLE 170ms
- ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects no seats 3ms
- ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects seven seats 2ms
- ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects duplicates 1ms
- ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects unknown seat 1ms
- ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects row 11 1ms
- ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects leading zero 1ms
+ ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > lets a user hold again when their own hold is overdue but not yet processed 177ms
+ ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > releases an overdue own hold even when the same request then gets 409 SEAT_UNAVAILABLE 181ms
+ ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects no seats 4ms
+ ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects seven seats 3ms
+ ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects duplicates 3ms
+ ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects unknown seat 2ms
+ ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects row 11 2ms
+ ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects leading zero 2ms
  ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects wrong type 2ms
  ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects missing field 2ms
- ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects null 1ms
- ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > unknown event is 404 2ms
- ✓ |integration| tests/integration/holds-api.test.ts > confirming and cancelling > confirm books the seats for good 26ms
- ✓ |integration| tests/integration/holds-api.test.ts > confirming and cancelling > cancel releases at once, returns an empty 204, and the hold can no longer be confirmed 9ms
- ✓ |integration| tests/integration/holds-api.test.ts > confirming and cancelling > simultaneous confirm and cancel: exactly one wins 66ms
- ✓ |integration| tests/integration/holds-api.test.ts > confirming and cancelling > someone else's, unknown and malformed hold ids are all the same 404 9ms
+ ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > rejects null 2ms
+ ✓ |integration| tests/integration/holds-api.test.ts > creating a hold > unknown event is 404 3ms
+ ✓ |integration| tests/integration/holds-api.test.ts > confirming and cancelling > confirm books the seats for good 29ms
+ ✓ |integration| tests/integration/holds-api.test.ts > confirming and cancelling > cancel releases at once, returns an empty 204, and the hold can no longer be confirmed 11ms
+ ✓ |integration| tests/integration/holds-api.test.ts > confirming and cancelling > simultaneous confirm and cancel: exactly one wins 72ms
+ ✓ |integration| tests/integration/holds-api.test.ts > confirming and cancelling > someone else's, unknown and malformed hold ids are all the same 404 11ms
  ✓ |integration| tests/integration/holds-api.test.ts > identity > missing X-User-Id is 400 1ms
  ✓ |integration| tests/integration/holds-api.test.ts > identity > blank X-User-Id is 400 1ms
- ✓ |integration| tests/integration/holds-api.test.ts > identity > 51 characters X-User-Id is 400 1ms
+ ✓ |integration| tests/integration/holds-api.test.ts > identity > 51 characters X-User-Id is 400 0ms
  ✓ |integration| tests/integration/holds-api.test.ts > identity > accepts 50 Arabic characters and treats them as one user on every endpoint 6ms
  ✓ |integration| tests/integration/holds-api.test.ts > identity > names sent as latin1 bytes stay different people 5ms
  ✓ |integration| tests/integration/holds-api.test.ts > identity > health reports both connections with a user 1ms
  ✓ |integration| tests/integration/holds-api.test.ts > identity > health reports both connections without a user 1ms
- ✓ |integration| tests/integration/t1-same-seat.test.ts > T1: 200 users request the same seat at once; exactly one gets it 243ms
- ✓ |integration| tests/integration/waitlist-order.test.ts > waitlist order > 20 people joining at once get positions 1 to 20 101ms
- ✓ |integration| tests/integration/waitlist-order.test.ts > waitlist order > when the first leaves, the others move up 43ms
- ✓ |integration| tests/integration/waitlist-order.test.ts > waitlist order > positions are counted per section 33ms
- ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > sent twice: one hold, identical responses 26ms
- ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > sent 8 times in parallel: one hold, identical responses 12ms
- ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > different seats with the same key: 422, and the original still replays 6ms
- ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > a replay changes nothing after the hold was cancelled 8ms
- ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > confirm replays the same booking, even in parallel 9ms
- ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > decision D3: replays are free, and a 429 is not remembered 28ms
- ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > parallel copies of one request share one rate limit slot 18ms
- ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > a validation error is the first response too: it replays, and the key cannot be reused 3ms
+ ✓ |integration| tests/integration/t1-same-seat.test.ts > T1: 200 users request the same seat at once; exactly one gets it 242ms
+ ✓ |integration| tests/integration/waitlist-order.test.ts > waitlist order > 20 people joining at once get positions 1 to 20 166ms
+ ✓ |integration| tests/integration/waitlist-order.test.ts > waitlist order > when the first leaves, the others move up 103ms
+ ✓ |integration| tests/integration/waitlist-order.test.ts > waitlist order > positions are counted per section 95ms
  ✓ |integration| tests/integration/schema.test.ts > refuses R1: a seat held and booked 2ms
  ✓ |integration| tests/integration/schema.test.ts > refuses R1: a held seat whose hold does not list it 5ms
- ✓ |integration| tests/integration/schema.test.ts > refuses R1: a hold that ends while it still owns seats 6ms
+ ✓ |integration| tests/integration/schema.test.ts > refuses R1: a hold that ends while it still owns seats 5ms
  ✓ |integration| tests/integration/schema.test.ts > refuses R2: a second active hold 4ms
- ✓ |integration| tests/integration/schema.test.ts > refuses R4: a hold of 11 minutes 3ms
+ ✓ |integration| tests/integration/schema.test.ts > refuses R4: a hold of 11 minutes 4ms
  ✓ |integration| tests/integration/schema.test.ts > refuses R5: a booking for a hold that is not confirmed 4ms
  ✓ |integration| tests/integration/schema.test.ts > refuses R5: a confirmed hold changing again 4ms
  ✓ |integration| tests/integration/schema.test.ts > refuses a hold covering a seat of another event 4ms
  ✓ |integration| tests/integration/schema.test.ts > refuses a seat id that does not match its position 4ms
- ✓ |integration| tests/integration/me.test.ts > GET /me > an overdue hold is neither active nor mine 32ms
- ✓ |integration| tests/integration/me.test.ts > GET /me > confirm with a key used for a hold is 422, and the hold stays active 7ms
- ✓ |integration| tests/integration/me.test.ts > GET /me > with active holds in two events, /me returns the newest 9ms
- ✓ |integration| tests/integration/t4-rate-limit.test.ts > T4: 15 hold requests from one user across both instances; 10 accepted, 5 get 429 105ms
- ✓ |integration| tests/integration/t4-rate-limit.test.ts > T4 in parallel: 15 simultaneous requests still let exactly 10 through 12ms
+ ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > sent twice: one hold, identical responses 27ms
+ ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > sent 8 times in parallel: one hold, identical responses 12ms
+ ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > different seats with the same key: 422, and the original still replays 7ms
+ ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > a replay changes nothing after the hold was cancelled 9ms
+ ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > confirm replays the same booking, even in parallel 9ms
+ ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > decision D3: replays are free, and a 429 is not remembered 29ms
+ ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > parallel copies of one request share one rate limit slot 20ms
+ ✓ |integration| tests/integration/t5-idempotency.test.ts > T5: the same key returns the same response > a validation error is the first response too: it replays, and the key cannot be reused 6ms
+ ✓ |integration| tests/integration/t4-rate-limit.test.ts > T4: 15 hold requests from one user across both instances; 10 accepted, 5 get 429 106ms
+ ✓ |integration| tests/integration/t4-rate-limit.test.ts > T4 in parallel: 15 simultaneous requests still let exactly 10 through 13ms
  ✓ |integration| tests/integration/t4-rate-limit.test.ts > the limit belongs to one user 3ms
- ✓ |integration| tests/integration/rate-limit-window.test.ts > a slot frees when its minute ends, and a refused request does not use a slot 38ms
- ✓ |integration| tests/integration/rate-limit-window.test.ts > a 429 key can be used after the wait 14ms
+ ✓ |integration| tests/integration/me.test.ts > GET /me > an overdue hold is neither active nor mine 34ms
+ ✓ |integration| tests/integration/me.test.ts > GET /me > confirm with a key used for a hold is 422, and the hold stays active 8ms
+ ✓ |integration| tests/integration/me.test.ts > GET /me > with active holds in two events, /me returns the newest 9ms
+ ✓ |integration| tests/integration/rate-limit-window.test.ts > a slot frees when its minute ends, and a refused request does not use a slot 39ms
+ ✓ |integration| tests/integration/rate-limit-window.test.ts > a 429 key can be used after the wait 13ms
+ ✓ |integration| tests/integration/uppercase-hold-id.test.ts > a hold id in capital letters > confirms like the lowercase id: the expiry work is completed and the same key replays 31ms
+ ✓ |integration| tests/integration/uppercase-hold-id.test.ts > a hold id in capital letters > cancels like the lowercase id: the expiry work is completed 7ms
  ✓ |integration| tests/integration/waitlist-edges.test.ts > two simultaneous joins by the same user in the same section > give one 201 and one 409 ALREADY_ON_WAITLIST, and one waiting entry 21ms
  ✓ |integration| tests/integration/waitlist-edges.test.ts > an entry id in capital letters > cancels like the lowercase id 9ms
  ✓ |integration| tests/integration/waitlist-edges.test.ts > an entry id in capital letters > is still not found for someone else's entry 4ms
- ✓ |integration| tests/integration/uppercase-hold-id.test.ts > a hold id in capital letters > confirms like the lowercase id: the expiry work is completed and the same key replays 31ms
- ✓ |integration| tests/integration/uppercase-hold-id.test.ts > a hold id in capital letters > cancels like the lowercase id: the expiry work is completed 7ms
  ✓ |integration| tests/integration/gateway-errors.test.ts > requests that Nginx or Node refuse before the API sees a route (SPEC section 6) > TRACE is a JSON 405, not the Nginx HTML page 6ms
  ✓ |integration| tests/integration/gateway-errors.test.ts > requests that Nginx or Node refuse before the API sees a route (SPEC section 6) > an unknown method is a JSON 405, not an empty 400 from Node 1ms
  ✓ |integration| tests/integration/gateway-errors.test.ts > requests that Nginx or Node refuse before the API sees a route (SPEC section 6) > a transfer coding Nginx does not implement is a JSON 501 1ms
+ ✓ |integration| tests/integration/gateway-errors.test.ts > requests that Nginx or Node refuse before the API sees a route (SPEC section 6) > an HTTP version Nginx does not speak is a JSON 505, not the Nginx HTML page 1ms
+ ✓ |integration| tests/integration/gateway-errors.test.ts > requests that Nginx or Node refuse before the API sees a route (SPEC section 6) > a control character in a header value is a JSON 400, not the empty 400 of Node 1ms
  ✓ |integration| tests/integration/gateway-errors.test.ts > requests that Nginx or Node refuse before the API sees a route (SPEC section 6) > the methods the API uses still reach it 4ms
 
- Test Files  48 passed (48)
-      Tests  312 passed (312)
-   Start at  05:55:32
-   Duration  83.66s (tests 98%, import 1%, transform 1%)
+ Test Files  55 passed (55)
+      Tests  376 passed (376)
+   Start at  09:06:38
+   Duration  89.79s (tests 98%, import 1%, transform 1%)
 
-exit code: 0
+exit 0
+
 
 $ npm run test:e2e
 
@@ -357,73 +423,95 @@ $ npm run test:e2e
 > playwright test --config tests/e2e/playwright.config.ts
 
 
-Running 64 tests using 1 worker
+Running 87 tests using 1 worker
 
-  ✓   1 [chromium] › tests/e2e/arabic.spec.ts:25:1 › the whole page is right to left (629ms)
-  ✓   2 [chromium] › tests/e2e/arabic.spec.ts:39:1 › seat ids stay left to right (335ms)
-  ✓   3 [chromium] › tests/e2e/arabic.spec.ts:49:1 › no English label is left (658ms)
-  ✓   4 [chromium] › tests/e2e/arabic.spec.ts:75:1 › a user named سلمى can hold and confirm (535ms)
-  ✓   5 [chromium] › tests/e2e/arabic.spec.ts:92:1 › switching the language keeps the name, the selection and the hold (597ms)
-  ✓   6 [chromium] › tests/e2e/arabic.spec.ts:114:1 › the page works with the keyboard only (497ms)
-  ✓   7 [chromium] › tests/e2e/arabic.spec.ts:161:1 › a waitlist entry of 3 seats reads section first, then the count (411ms)
-  ✓   8 [chromium] › tests/e2e/arabic.spec.ts:176:1 › every section heading is in view when the map opens on a phone (301ms)
-  ✓   9 [chromium] › tests/e2e/arabic.spec.ts:193:1 › the list of taken seats follows the words that introduce it (406ms)
-  ✓  10 [chromium] › tests/e2e/hold.spec.ts:8:1 › hold, see the countdown, confirm, and find the seats under bookings (458ms)
-  ✓  11 [chromium] › tests/e2e/hold.spec.ts:26:1 › cancel frees the seats (421ms)
-  ✓  12 [chromium] › tests/e2e/hold.spec.ts:38:1 › the countdown follows the server, not the device (178ms)
-  ✓  13 [chromium] › tests/e2e/hold.spec.ts:48:1 › at zero the panel closes (4.5s)
-  ✓  14 [chromium] › tests/e2e/hold.spec.ts:60:1 › after a 429 the wait counts down (474ms)
-  ✓  15 [chromium] › tests/e2e/hold.spec.ts:88:1 › a lost answer does not create a second hold (1.7s)
-  ✓  16 [chromium] › tests/e2e/hold.spec.ts:114:1 › a new click on Hold uses a new key (594ms)
-  ✓  17 [chromium] › tests/e2e/hold.spec.ts:134:1 › a device clock that is corrected during a hold does not close the panel (3.5s)
-  ✓  18 [chromium] › tests/e2e/hold.spec.ts:150:1 › a confirm near the deadline whose answer is lost is not shown as an expiry (4.4s)
-  ✓  19 [chromium] › tests/e2e/hold.spec.ts:173:1 › a hold confirmed elsewhere near its end is shown as confirmed, not expired (4.3s)
-  ✓  20 [chromium] › tests/e2e/page-fixes.spec.ts:18:3 › one click, one answer › a name change stops the old user's retry (2.8s)
-  ✓  21 [chromium] › tests/e2e/page-fixes.spec.ts:41:5 › one click, one answer › an answer of 503 is sent once (3.0s)
-  ✓  22 [chromium] › tests/e2e/page-fixes.spec.ts:41:5 › one click, one answer › an answer of 409 is sent once (2.8s)
-  ✓  23 [chromium] › tests/e2e/page-fixes.spec.ts:62:1 › Change name, then Cancel, keeps the selection (369ms)
-  ✓  24 [chromium] › tests/e2e/page-fixes.spec.ts:76:1 › after a 429 the Hold button stays disabled even when another action clears the message (420ms)
-  ✓  25 [chromium] › tests/e2e/page-fixes.spec.ts:106:1 › at zero, while the server still returns the hold, Confirm stays disabled and nothing is decided (4.5s)
-  ✓  26 [chromium] › tests/e2e/page-fixes.spec.ts:133:3 › only the pressed button shows its busy text › Join waitlist (2.3s)
-  ✓  27 [chromium] › tests/e2e/page-fixes.spec.ts:150:3 › only the pressed button shows its busy text › Hold seats (2.2s)
-  ✓  28 [chromium] › tests/e2e/page-fixes.spec.ts:173:3 › the page on a phone › the seat map comes before the waitlist (217ms)
-  ✓  29 [chromium] › tests/e2e/page-fixes.spec.ts:181:3 › the page on a phone › the Hold button is in view once a seat is selected, with the map still on screen (264ms)
-  ✓  30 [chromium] › tests/e2e/page-fixes.spec.ts:196:3 › the page on a phone › six selected seats: the panel stays in view and covers no seat that has focus (514ms)
-  ✓  31 [chromium] › tests/e2e/page-fixes.spec.ts:222:5 › the page on a phone › an answer of 409 to Hold is on screen while the map is in view (361ms)
-  ✓  32 [chromium] › tests/e2e/page-fixes.spec.ts:222:5 › the page on a phone › an answer of 429 to Hold is on screen while the map is in view (391ms)
-  ✓  33 [chromium] › tests/e2e/page-fixes.spec.ts:251:3 › the page on a phone › a real 409 stays on screen after the refresh has dropped the taken seat (4.3s)
-  ✓  34 [chromium] › tests/e2e/page-fixes.spec.ts:287:3 › the page on a phone › Tab from the map to Hold does not scroll the page (372ms)
-  ✓  35 [chromium] › tests/e2e/page-fixes.spec.ts:302:3 › the page on a phone › the last content is not covered at the end of the page (243ms)
-  ✓  36 [chromium] › tests/e2e/page-fixes.spec.ts:319:1 › the page reads in the order event, hold, map, selection, waitlist, bookings (192ms)
-  ✓  37 [chromium] › tests/e2e/page-fixes.spec.ts:341:3 › wide screens › the panels sit beside the map, on the far side in Arabic (390ms)
-  ✓  38 [chromium] › tests/e2e/page-fixes.spec.ts:355:3 › copy › a cancelled hold does not promise free seats (417ms)
-  ✓  39 [chromium] › tests/e2e/page-fixes.spec.ts:365:3 › copy › in Arabic a cancelled hold does not promise free seats either (529ms)
-  ✓  40 [chromium] › tests/e2e/page-fixes.spec.ts:376:3 › copy › an Arabic offer says the seats are held for a while, with the Arabic comma between them (315ms)
-  ✓  41 [chromium] › tests/e2e/page-fixes.spec.ts:393:3 › copy › the confirmed notice lists the seats the way the page does, in Arabic too (571ms)
-  ✓  42 [chromium] › tests/e2e/page-fixes.spec.ts:409:5 › copy › the seat map keyboard hint is shown (en) (191ms)
-  ✓  43 [chromium] › tests/e2e/page-fixes.spec.ts:409:5 › copy › the seat map keyboard hint is shown (ar) (354ms)
-  ✓  44 [chromium] › tests/e2e/page-fixes.spec.ts:419:5 › copy › the bracketed zone of the event time never breaks (en) (211ms)
-  ✓  45 [chromium] › tests/e2e/page-fixes.spec.ts:419:5 › copy › the bracketed zone of the event time never breaks (ar) (339ms)
-  ✓  46 [chromium] › tests/e2e/page-fixes.spec.ts:432:3 › after Leave waitlist › focus goes to the next entry, then to the form (428ms)
-  ✓  47 [chromium] › tests/e2e/page-fixes.spec.ts:448:3 › after Leave waitlist › focus still moves when the answer to Leave comes later than the poll (2.5s)
-  ✓  48 [chromium] › tests/e2e/page-fixes.spec.ts:465:3 › after Leave waitlist › focus stays on a seat chosen while Leave was still on its way (2.3s)
-  ✓  49 [chromium] › tests/e2e/page-fixes.spec.ts:489:3 › after Leave waitlist › focus still moves when the answer to Leave is lost (328ms)
-  ✓  50 [chromium] › tests/e2e/page-fixes.spec.ts:507:3 › a request that never answers › a stalled join gives the network message and Confirm works again (20.3s)
-  ✓  51 [chromium] › tests/e2e/page-fixes.spec.ts:521:3 › a request that never answers › a stalled leave gives the network message and Confirm works again (20.5s)
-  ✓  52 [chromium] › tests/e2e/page-fixes.spec.ts:535:1 › the name in "Booking as" is isolated (317ms)
-  ✓  53 [chromium] › tests/e2e/seat-map.spec.ts:7:1 › shows 500 seats and at most 6 can be selected (560ms)
-  ✓  54 [chromium] › tests/e2e/seat-map.spec.ts:20:1 › a seat taken elsewhere changes within 2 seconds (1.2s)
-  ✓  55 [chromium] › tests/e2e/seat-map.spec.ts:31:1 › changing the name clears the old user's data (3.8s)
-  ✓  56 [chromium] › tests/e2e/seat-map.spec.ts:66:1 › goes offline and recovers (3.5s)
-  ✓  57 [chromium] › tests/e2e/seat-map.spec.ts:81:1 › a stalled connection counts as offline, and polling recovers when it answers again (9.6s)
-  ✓  58 [chromium] › tests/e2e/seat-map.spec.ts:106:1 › the server render carries the language and direction of a saved language (14ms)
-  ✓  59 [chromium] › tests/e2e/seat-map.spec.ts:152:5 › at 375 px, with a finger › the first seat and the row number can be scrolled into view (en) (306ms)
-  ✓  60 [chromium] › tests/e2e/seat-map.spec.ts:152:5 › at 375 px, with a finger › the first seat and the row number can be scrolled into view (ar) (324ms)
-  ✓  61 [chromium] › tests/e2e/seat-map.spec.ts:175:3 › on a tablet, with a finger › no two seats overlap (291ms)
-  ✓  62 [chromium] › tests/e2e/seat-map.spec.ts:190:3 › at 375 px › only the map scrolls sideways, never the page (205ms)
-  ✓  63 [chromium] › tests/e2e/waitlist.spec.ts:6:1 › join, see the position, leave (347ms)
-  ✓  64 [chromium] › tests/e2e/waitlist.spec.ts:27:1 › an offer appears with its own countdown (1.8s)
+  ✓   1 [chromium] › tests/e2e/arabic.spec.ts:25:1 › the whole page is right to left (720ms)
+  ✓   2 [chromium] › tests/e2e/arabic.spec.ts:39:1 › seat ids stay left to right (385ms)
+  ✓   3 [chromium] › tests/e2e/arabic.spec.ts:49:1 › no English label is left (737ms)
+  ✓   4 [chromium] › tests/e2e/arabic.spec.ts:75:1 › a user named سلمى can hold and confirm (598ms)
+  ✓   5 [chromium] › tests/e2e/arabic.spec.ts:92:1 › switching the language keeps the name, the selection and the hold (645ms)
+  ✓   6 [chromium] › tests/e2e/arabic.spec.ts:114:1 › the page works with the keyboard only (565ms)
+  ✓   7 [chromium] › tests/e2e/arabic.spec.ts:161:1 › a waitlist entry of 3 seats reads section first, then the count (441ms)
+  ✓   8 [chromium] › tests/e2e/arabic.spec.ts:176:1 › every section heading is in view when the map opens on a phone (337ms)
+  ✓   9 [chromium] › tests/e2e/arabic.spec.ts:193:1 › the list of taken seats follows the words that introduce it (478ms)
+  ✓  10 [chromium] › tests/e2e/final-review.spec.ts:18:3 › a hold that ends while a click is on its way (web-1) › a confirm whose answers are all lost still ends as "confirmed", without an error (2.5s)
+  ✓  11 [chromium] › tests/e2e/final-review.spec.ts:39:3 › a hold that ends while a click is on its way (web-1) › a lost confirm is explained as "confirmed" also when an offer has taken the hold's place (2.4s)
+  ✓  12 [chromium] › tests/e2e/final-review.spec.ts:79:3 › a hold that ends while a click is on its way (web-1) › a hold that runs out while Join is on its way is explained afterwards (4.6s)
+  ✓  13 [chromium] › tests/e2e/final-review.spec.ts:97:3 › keyboard focus is never lost on the main flow (web-2) › Hold moves focus into the new hold panel (371ms)
+  ✓  14 [chromium] › tests/e2e/final-review.spec.ts:107:3 › keyboard focus is never lost on the main flow (web-2) › Confirm leaves the focus on the page (261ms)
+  ✓  15 [chromium] › tests/e2e/final-review.spec.ts:117:3 › keyboard focus is never lost on the main flow (web-2) › Cancel hold leaves the focus on the page (306ms)
+  ✓  16 [chromium] › tests/e2e/final-review.spec.ts:127:3 › keyboard focus is never lost on the main flow (web-2) › Clear selection leaves the focus on the page (295ms)
+  ✓  17 [chromium] › tests/e2e/final-review.spec.ts:136:3 › keyboard focus is never lost on the main flow (web-2) › a failed Hold keeps the focus on the Hold button (368ms)
+  ✓  18 [chromium] › tests/e2e/final-review.spec.ts:159:3 › keyboard focus is never lost on the main flow (web-2) › a Hold refused because the seat is really taken leaves the focus on the page (437ms)
+  ✓  19 [chromium] › tests/e2e/final-review.spec.ts:181:3 › keyboard focus is never lost on the main flow (web-2) › a Hold that must wait (429) leaves the focus on the page, also when the wait ends (3.7s)
+  ✓  20 [chromium] › tests/e2e/final-review.spec.ts:207:3 › keyboard focus is never lost on the main flow (web-2) › a Hold refused because a hold exists goes to the hold panel (367ms)
+  ✓  21 [chromium] › tests/e2e/final-review.spec.ts:233:3 › keyboard focus is never lost on the main flow (web-2) › a hold that runs out while Confirm has the focus leaves the focus on the page (2.6s)
+  ✓  22 [chromium] › tests/e2e/final-review.spec.ts:247:3 › keyboard focus is never lost on the main flow (web-2) › a person who has moved on keeps the focus they chose (2.0s)
+  ✓  23 [chromium] › tests/e2e/final-review.spec.ts:266:3 › a new hold in place of the old one (web-3) › the end of the first hold is explained, and the panel starts again (5.0s)
+  ✓  24 [chromium] › tests/e2e/final-review.spec.ts:295:1 › a clock correction during a 429 wait does not change its length (web-4) (1.1s)
+  ✓  25 [chromium] › tests/e2e/final-review.spec.ts:328:1 › a Leave that came too late does not steal the focus minutes later (web-5) (8.3s)
+  ✓  26 [chromium] › tests/e2e/final-review.spec.ts:354:3 › the name form (web-6) › a refused name takes the focus to the field and is announced (152ms)
+  ✓  27 [chromium] › tests/e2e/final-review.spec.ts:369:1 › the page answers with headers against framing and sniffing (web-7) (5ms)
+  ✓  28 [chromium] › tests/e2e/final-review.spec.ts:378:3 › the answer in the sticky panel › it is the answer to the last Hold and goes away when the selection changes (518ms)
+  ✓  29 [chromium] › tests/e2e/final-review.spec.ts:401:3 › the answer in the sticky panel › the error of another action does not appear in it (405ms)
+  ✓  30 [chromium] › tests/e2e/final-review.spec.ts:419:5 › the sticky panel is never taller than the room kept for it › six seats and an error (en) (542ms)
+  ✓  31 [chromium] › tests/e2e/final-review.spec.ts:419:5 › the sticky panel is never taller than the room kept for it › six seats and an error (ar) (723ms)
+  ✓  32 [chromium] › tests/e2e/final-review.spec.ts:466:1 › Leave waitlist does not scroll the page away from what the person looks at (419ms)
+  ✓  33 [chromium] › tests/e2e/hold.spec.ts:8:1 › hold, see the countdown, confirm, and find the seats under bookings (481ms)
+  ✓  34 [chromium] › tests/e2e/hold.spec.ts:26:1 › cancel frees the seats (474ms)
+  ✓  35 [chromium] › tests/e2e/hold.spec.ts:38:1 › the countdown follows the server, not the device (219ms)
+  ✓  36 [chromium] › tests/e2e/hold.spec.ts:48:1 › at zero the panel closes (4.1s)
+  ✓  37 [chromium] › tests/e2e/hold.spec.ts:60:1 › after a 429 the wait counts down (560ms)
+  ✓  38 [chromium] › tests/e2e/hold.spec.ts:95:1 › a lost answer does not create a second hold (4.2s)
+  ✓  39 [chromium] › tests/e2e/hold.spec.ts:125:1 › a new click on Hold uses a new key (670ms)
+  ✓  40 [chromium] › tests/e2e/hold.spec.ts:145:1 › a device clock that is corrected during a hold does not close the panel (3.6s)
+  ✓  41 [chromium] › tests/e2e/hold.spec.ts:161:1 › a confirm near the deadline whose answer is lost is not shown as an expiry (4.4s)
+  ✓  42 [chromium] › tests/e2e/hold.spec.ts:184:1 › a hold confirmed elsewhere near its end is shown as confirmed, not expired (4.4s)
+  ✓  43 [chromium] › tests/e2e/page-fixes.spec.ts:18:3 › one click, one answer › a name change stops the old user's retry (2.9s)
+  ✓  44 [chromium] › tests/e2e/page-fixes.spec.ts:41:5 › one click, one answer › an answer of 503 is sent once (2.9s)
+  ✓  45 [chromium] › tests/e2e/page-fixes.spec.ts:41:5 › one click, one answer › an answer of 409 is sent once (2.9s)
+  ✓  46 [chromium] › tests/e2e/page-fixes.spec.ts:62:1 › Change name, then Cancel, keeps the selection (432ms)
+  ✓  47 [chromium] › tests/e2e/page-fixes.spec.ts:76:1 › after a 429 the Hold button stays disabled even when another action clears the message (445ms)
+  ✓  48 [chromium] › tests/e2e/page-fixes.spec.ts:106:1 › at zero, while the server still returns the hold, Confirm stays disabled and nothing is decided (4.6s)
+  ✓  49 [chromium] › tests/e2e/page-fixes.spec.ts:133:3 › only the pressed button shows its busy text › Join waitlist (2.3s)
+  ✓  50 [chromium] › tests/e2e/page-fixes.spec.ts:150:3 › only the pressed button shows its busy text › Hold seats (2.3s)
+  ✓  51 [chromium] › tests/e2e/page-fixes.spec.ts:173:3 › the page on a phone › the seat map comes before the waitlist (237ms)
+  ✓  52 [chromium] › tests/e2e/page-fixes.spec.ts:181:3 › the page on a phone › the Hold button is in view once a seat is selected, with the map still on screen (323ms)
+  ✓  53 [chromium] › tests/e2e/page-fixes.spec.ts:196:3 › the page on a phone › six selected seats: the panel stays in view and covers no seat that has focus (458ms)
+  ✓  54 [chromium] › tests/e2e/page-fixes.spec.ts:222:5 › the page on a phone › an answer of 409 to Hold is on screen while the map is in view (374ms)
+  ✓  55 [chromium] › tests/e2e/page-fixes.spec.ts:222:5 › the page on a phone › an answer of 429 to Hold is on screen while the map is in view (395ms)
+  ✓  56 [chromium] › tests/e2e/page-fixes.spec.ts:251:3 › the page on a phone › a real 409 stays on screen after the refresh has dropped the taken seat (4.4s)
+  ✓  57 [chromium] › tests/e2e/page-fixes.spec.ts:287:3 › the page on a phone › Tab from the map to Hold does not scroll the page (367ms)
+  ✓  58 [chromium] › tests/e2e/page-fixes.spec.ts:305:3 › the page on a phone › the last content is not covered at the end of the page (282ms)
+  ✓  59 [chromium] › tests/e2e/page-fixes.spec.ts:322:1 › the page reads in the order event, hold, map, selection, waitlist, bookings (249ms)
+  ✓  60 [chromium] › tests/e2e/page-fixes.spec.ts:344:3 › wide screens › the panels sit beside the map, on the far side in Arabic (364ms)
+  ✓  61 [chromium] › tests/e2e/page-fixes.spec.ts:358:3 › copy › a cancelled hold does not promise free seats (420ms)
+  ✓  62 [chromium] › tests/e2e/page-fixes.spec.ts:368:3 › copy › in Arabic a cancelled hold does not promise free seats either (503ms)
+  ✓  63 [chromium] › tests/e2e/page-fixes.spec.ts:379:3 › copy › an Arabic offer says the seats are held for a while, with the Arabic comma between them (346ms)
+  ✓  64 [chromium] › tests/e2e/page-fixes.spec.ts:396:3 › copy › the confirmed notice lists the seats the way the page does, in Arabic too (555ms)
+  ✓  65 [chromium] › tests/e2e/page-fixes.spec.ts:412:5 › copy › the seat map keyboard hint is shown (en) (217ms)
+  ✓  66 [chromium] › tests/e2e/page-fixes.spec.ts:412:5 › copy › the seat map keyboard hint is shown (ar) (327ms)
+  ✓  67 [chromium] › tests/e2e/page-fixes.spec.ts:422:5 › copy › the bracketed zone of the event time never breaks (en) (258ms)
+  ✓  68 [chromium] › tests/e2e/page-fixes.spec.ts:422:5 › copy › the bracketed zone of the event time never breaks (ar) (329ms)
+  ✓  69 [chromium] › tests/e2e/page-fixes.spec.ts:435:3 › after Leave waitlist › focus goes to the next entry, then to the form (418ms)
+  ✓  70 [chromium] › tests/e2e/page-fixes.spec.ts:451:3 › after Leave waitlist › focus still moves when the answer to Leave comes later than the poll (2.5s)
+  ✓  71 [chromium] › tests/e2e/page-fixes.spec.ts:468:3 › after Leave waitlist › focus stays on a seat chosen while Leave was still on its way (2.2s)
+  ✓  72 [chromium] › tests/e2e/page-fixes.spec.ts:492:3 › after Leave waitlist › focus still moves when the answer to Leave is lost (335ms)
+  ✓  73 [chromium] › tests/e2e/page-fixes.spec.ts:510:3 › a request that never answers › a stalled join gives the network message and Confirm works again (20.6s)
+  ✓  74 [chromium] › tests/e2e/page-fixes.spec.ts:524:3 › a request that never answers › a stalled leave gives the network message and Confirm works again (20.8s)
+  ✓  75 [chromium] › tests/e2e/page-fixes.spec.ts:538:1 › the name in "Booking as" is isolated (232ms)
+  ✓  76 [chromium] › tests/e2e/seat-map.spec.ts:7:1 › shows 500 seats and at most 6 can be selected (584ms)
+  ✓  77 [chromium] › tests/e2e/seat-map.spec.ts:20:1 › a seat taken elsewhere changes within 2 seconds (1.3s)
+  ✓  78 [chromium] › tests/e2e/seat-map.spec.ts:31:1 › changing the name clears the old user's data (3.9s)
+  ✓  79 [chromium] › tests/e2e/seat-map.spec.ts:66:1 › goes offline and recovers (3.6s)
+  ✓  80 [chromium] › tests/e2e/seat-map.spec.ts:81:1 › a stalled connection counts as offline, and polling recovers when it answers again (9.7s)
+  ✓  81 [chromium] › tests/e2e/seat-map.spec.ts:106:1 › the server render carries the language and direction of a saved language (12ms)
+  ✓  82 [chromium] › tests/e2e/seat-map.spec.ts:152:5 › at 375 px, with a finger › the first seat and the row number can be scrolled into view (en) (239ms)
+  ✓  83 [chromium] › tests/e2e/seat-map.spec.ts:152:5 › at 375 px, with a finger › the first seat and the row number can be scrolled into view (ar) (313ms)
+  ✓  84 [chromium] › tests/e2e/seat-map.spec.ts:175:3 › on a tablet, with a finger › no two seats overlap (283ms)
+  ✓  85 [chromium] › tests/e2e/seat-map.spec.ts:190:3 › at 375 px › only the map scrolls sideways, never the page (242ms)
+  ✓  86 [chromium] › tests/e2e/waitlist.spec.ts:6:1 › join, see the position, leave (364ms)
+  ✓  87 [chromium] › tests/e2e/waitlist.spec.ts:27:1 › an offer appears with its own countdown (1.9s)
 
-  64 passed (2.0m)
-
-exit code: 0
+  87 passed (2.7m)
+exit 0

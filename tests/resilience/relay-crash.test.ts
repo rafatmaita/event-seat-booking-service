@@ -1,6 +1,6 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mustHold, newUser } from '../support/api.js';
-import { envelopeOf, publishWork } from '../support/broker.js';
+import { envelopeOf, publishWork, queueLength } from '../support/broker.js';
 import {
   createTestEvent,
   dropTestEvent,
@@ -20,7 +20,16 @@ import { killBothWorkers, restoreWorkers, startBothWorkers, startBothWorkersNow 
 let eventId: string;
 beforeEach(async () => void (eventId = await createTestEvent()));
 afterEach(() => dropTestEvent(eventId));
-afterAll(restoreWorkers);
+// Workers first (never leave one paused or dead, even after a failure), then nothing may have reached the DLQ.
+let deadLettersBefore = 0;
+beforeAll(async () => void (deadLettersBefore = await queueLength('booking.dlq')));
+afterAll(async () => {
+  try {
+    await restoreWorkers();
+  } finally {
+    expect(await queueLength('booking.dlq')).toBe(deadLettersBefore);
+  }
+});
 
 const workOf = async (holdId: string) =>
   (await rows(`SELECT * FROM outbox WHERE work_key = 'hold.expire:' || $1::text`, [holdId]))[0];

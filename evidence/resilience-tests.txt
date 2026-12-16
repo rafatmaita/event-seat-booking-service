@@ -176,5 +176,150 @@ Output below is the relevant part of the real failing run.
 After each group the original source was put back, the images were rebuilt where needed and the services were healthy; git status
 was clean, and api-crash and broker-outage passed again (2 files, 3 tests, 60 s).
 
-Every new test of this task has now been shown to fail. The files of I01 (crash-before-ack, frozen-worker, poison-message,
+Every new test file of this task has now been shown to fail (a file with several tests: at least one of them). The files of I01 (crash-before-ack, frozen-worker, poison-message,
 relay-crash) have their own proofs in i01-resilience.txt.
+
+
+==============================================================================================================
+K02: final run of the resilience suite, on the final code of task K02 (all 12 files)
+==============================================================================================================
+Date: 2026-12-16. Batch A started at 05:48 UTC and batch B at 05:53 UTC (the "Start at" lines inside use the machine's local
+time, UTC+3). The suite was run in two batches because one run takes longer than the 10 minutes that one command may take here.
+Batch A: api-crash, broker-outage, crash-before-ack, database-restart, frozen-worker. Batch B: graceful-shutdown,
+one-api-down, poison-message, redis-outage, relay-crash, request-deadline (new), worker-restart-health (new).
+Result: batch A 5 files, 9 tests passed; batch B 7 files, 14 tests passed; 12 files, 23 tests in all, both exit 0.
+Local paths were removed from the output; no result was edited. After the run: all services healthy, booking.dlq 0.
+
+New files of K02 and their proofs (each was run against the code without its fix, and failed):
+ 14. tests/resilience/request-deadline.test.ts. In apps/api/src/http/deadline.interceptor.ts REQUEST_BUDGET_MS = 15_000 was
+     changed to 60_000, the images rebuilt. Failed: 1 of 1: "the API answers within its 15 s budget, whatever its waits add up
+     to: expected 19040 to be less than 17000". (A first version of the test, 50 users at once, passed with that mutation: all
+     answers came after 10 s through lock_timeout. It was replaced by the two waves now in the file.)
+ 15. tests/resilience/worker-restart-health.test.ts. In apps/worker/src/main.ts the call clearHeartbeat(HEARTBEAT_FILE, log)
+     was commented out, the images rebuilt. Failed: 1 of 1: "expected [ 'starting', 'healthy' ] to not include 'healthy'".
+ Changed files: database-restart (the request loops now stop in a finally block) and frozen-worker, relay-crash and
+ crash-before-ack (afterAll now also checks that nothing reached booking.dlq). These were not mutated; the run above passed them.
+After both proofs the original source was put back and the images rebuilt (healthy).
+
+CORRECTION to proof 14 (after review; the recorded output above is unchanged). That version of the test did not show the
+point it claimed: with the budget at 60 s the slowest answer was 19,040 ms, below the gateway's 20 s, so no gateway timeout
+and no eviction could happen, and only the "under 17 s" line failed. It also released the lock before it checked the other
+event. It was replaced by a test in which one keyed hold per instance waits for a pool connection (about 10 s), then the
+key lock (until the test frees it at 13 s), then the event lock, which stays held. Unfixed run (budget 60 s, images
+rebuilt), 2026-12-16 about 09:25 local time (UTC+3): both keyed answers were 503 with no X-Instance-Id, after 20,021 and
+20,019 ms, that is the gateway's own answer; with that check left out, the next read of another event while the lock was
+still held was a gateway 503 (both instances out of rotation). Fixed run (budget 15 s): both keyed answers came from the
+API after 15,005 and 15,005 ms, then six reads of another event were all 200, from api-1 and api-2, with the event lock
+still held. The test passed in 16.2 s. The old title and the 19,040 ms figure are superseded by this note.
+
+$ npm run test:resilience -- tests/resilience/api-crash.test.ts tests/resilience/broker-outage.test.ts tests/resilience/crash-before-ack.test.ts tests/resilience/database-restart.test.ts tests/resilience/frozen-worker.test.ts --reporter=verbose
+
+> event-seat-booking-service@0.0.0 test:resilience
+> vitest run --config vitest.resilience.config.ts --passWithNoTests tests/resilience/api-crash.test.ts tests/resilience/broker-outage.test.ts tests/resilience/crash-before-ack.test.ts tests/resilience/database-restart.test.ts tests/resilience/frozen-worker.test.ts --reporter=verbose
+
+
+ RUN  v5.1.2 <project root>
+
+ ✓ |resilience| tests/resilience/crash-before-ack.test.ts > R10: a delivery whose work is already committed > duplicates are acknowledged, not retried into the DLQ 46902ms
+stdout | tests/resilience/crash-before-ack.test.ts > R10: a delivery whose work is already committed > work survives a kill at any moment
+counted kills 10, took effect before the work was completed: 5, after: 5 (of which sent to the broker and not completed: 0); not counted 1
+  kill 1: aimed 550, first container dead 463 and last 464 ms after the release (457 ms after the cancel returned), in flight: false, work completed 43 ms after it
+  kill 2: aimed 104, first container dead 98 and last 99 ms after the release (95 ms after the cancel returned), in flight: false, work not completed
+  kill 3: aimed 504, first container dead 491 and last 493 ms after the release (488 ms after the cancel returned), in flight: false, work completed 137 ms after it
+  kill 4: aimed 76, first container dead 89 and last 90 ms after the release (86 ms after the cancel returned), in flight: false, work not completed
+  kill 5: aimed 172, first container dead 166 and last 167 ms after the release (164 ms after the cancel returned), in flight: false, work completed 148 ms after it
+  kill 6: aimed 124, first container dead 131 and last 131 ms after the release (127 ms after the cancel returned), in flight: false, work not completed
+  kill 7: aimed 364, first container dead 371 and last 371 ms after the release (367 ms after the cancel returned), in flight: false, work completed 148 ms after it
+  kill 8: aimed 60, first container dead 46 and last 47 ms after the release (43 ms after the cancel returned), in flight: false, work not completed
+  kill 9: aimed 507, first container dead 517 and last 517 ms after the release (515 ms after the cancel returned), in flight: false, work completed 130 ms after it
+  kill 10: aimed 85, first container dead 74 and last 75 ms after the release (71 ms after the cancel returned), in flight: false, work not completed
+  not counted:
+    round 1: aimed 205, first container dead -34 and last -33 ms after the release (-37 ms after the cancel returned), in flight: false, work not completed
+
+ ✓ |resilience| tests/resilience/crash-before-ack.test.ts > R10: a delivery whose work is already committed > work survives a kill at any moment 145230ms
+stdout | tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a frozen worker cannot block sales
+the hold on another seat waited 5008 ms for the frozen worker's event lock
+
+ ✓ |resilience| tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a frozen worker cannot block sales 29155ms
+stdout | tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a request that cannot get the lock returns 503 and changes nothing
+the request was answered with 503 while the lock was held for 12 s
+
+ ✓ |resilience| tests/resilience/frozen-worker.test.ts > a process that freezes while it holds the event lock > a request that cannot get the lock returns 503 and changes nothing 13417ms
+stdout | tests/resilience/api-crash.test.ts > R9 and R5: an API instance dies > a keyed request survives an API crash
+the request that was waiting when both APIs were killed ended with 503
+
+stdout | tests/resilience/api-crash.test.ts > R9 and R5: an API instance dies > a keyed request survives an API crash
+holds of the user before the retry: 0 (1 means the killed request's transaction finished on its own)
+
+ ✓ |resilience| tests/resilience/api-crash.test.ts > R9 and R5: an API instance dies > a keyed request survives an API crash 15451ms
+ ✓ |resilience| tests/resilience/api-crash.test.ts > R9 and R5: an API instance dies > a lost response is replayed 15260ms
+ ✓ |resilience| tests/resilience/broker-outage.test.ts > R10: RabbitMQ is away > sales go on, late confirms are refused, gated seats stay held; after the restart the work is done, once, without restarting a process 20695ms
+stdout | tests/resilience/database-restart.test.ts > SPEC 4.1 and 6: PostgreSQL restarts while the application runs > a restart: every answer is 503 or a normal result, never 500; requests work again within 30 s; no process is restarted
+restart ran from 2014 to 2322 ms, a hold worked again at 2378 ms; answers in that time: {"hold 409 SEAT_UNAVAILABLE":6,"hold 503 SERVICE_UNAVAILABLE":12,"me 200":6,"me 503 SERVICE_UNAVAILABLE":12,"seats 200":6,"seats 503 SERVICE_UNAVAILABLE":12}
+
+ ✓ |resilience| tests/resilience/database-restart.test.ts > SPEC 4.1 and 6: PostgreSQL restarts while the application runs > a restart: every answer is 503 or a normal result, never 500; requests work again within 30 s; no process is restarted 8216ms
+stdout | tests/resilience/database-restart.test.ts > SPEC 4.1 and 6: PostgreSQL restarts while the application runs > a stop of 6 s and a start: every answer is 503 or a normal result, never 500; requests work again within 30 s; no process is restarted
+restart ran from 2001 to 13965 ms, a hold worked again at 13973 ms; answers in that time: {"hold 409 SEAT_UNAVAILABLE":270,"hold 503 SERVICE_UNAVAILABLE":303,"me 200":270,"me 503 SERVICE_UNAVAILABLE":303,"seats 200":270,"seats 503 SERVICE_UNAVAILABLE":303}
+
+ ✓ |resilience| tests/resilience/database-restart.test.ts > SPEC 4.1 and 6: PostgreSQL restarts while the application runs > a stop of 6 s and a start: every answer is 503 or a normal result, never 500; requests work again within 30 s; no process is restarted 17910ms
+
+ Test Files  5 passed (5)
+      Tests  9 passed (9)
+   Start at  08:48:09
+   Duration  315.66s (tests 100%)
+
+exit 0
+
+$ npm run test:resilience -- tests/resilience/graceful-shutdown.test.ts tests/resilience/one-api-down.test.ts tests/resilience/poison-message.test.ts tests/resilience/redis-outage.test.ts tests/resilience/relay-crash.test.ts tests/resilience/request-deadline.test.ts tests/resilience/worker-restart-health.test.ts --reporter=verbose
+
+> event-seat-booking-service@0.0.0 test:resilience
+> vitest run --config vitest.resilience.config.ts --passWithNoTests tests/resilience/graceful-shutdown.test.ts tests/resilience/one-api-down.test.ts tests/resilience/poison-message.test.ts tests/resilience/redis-outage.test.ts tests/resilience/relay-crash.test.ts tests/resilience/request-deadline.test.ts tests/resilience/worker-restart-health.test.ts --reporter=verbose
+
+
+ RUN  v5.1.2 <project root>
+
+ ✓ |resilience| tests/resilience/worker-restart-health.test.ts > a worker that restarts while RabbitMQ is away > is not reported healthy on the strength of the heartbeat file of its previous process 40097ms
+ ✓ |resilience| tests/resilience/poison-message.test.ts > R10: messages that cannot be handled end in the dead-letter queue, and nothing is lost > an unknown version goes straight to the DLQ 1417ms
+stdout | tests/resilience/poison-message.test.ts > R10: messages that cannot be handled end in the dead-letter queue, and nothing is lost > a message that keeps failing stops after the delivery limit, then recovers
+dead-lettered after 91532 ms: {"x-acquired-count":6,"x-death":[{"count":1,"reason":"delivery_limit","queue":"waitlist.allocate","time":{"!":"timestamp","value":1797400542},"exchange":"booking.commands.v1","routing-keys":["waitlist.allocate"]}],"x-delivery-count":6,"x-first-death-exchange":"booking.commands.v1","x-first-death-queue":"waitlist.allocate","x-first-death-reason":"delivery_limit","x-last-death-exchange":"booking.commands.v1","x-last-death-queue":"waitlist.allocate","x-last-death-reason":"delivery_limit"}
+
+ ✓ |resilience| tests/resilience/poison-message.test.ts > R10: messages that cannot be handled end in the dead-letter queue, and nothing is lost > a message that keeps failing stops after the delivery limit, then recovers 93688ms
+stdout | tests/resilience/graceful-shutdown.test.ts > R10: workers stopped with docker compose stop > the allocation in hand is given back; both exit with code 0 within the grace period; after a start it completes once
+both workers stopped after 10144 ms while an allocation was waiting for a seat
+
+ ✓ |resilience| tests/resilience/graceful-shutdown.test.ts > R10: workers stopped with docker compose stop > the allocation in hand is given back; both exit with code 0 within the grace period; after a start it completes once 35847ms
+stdout | tests/resilience/graceful-shutdown.test.ts > R10: workers stopped with docker compose stop > an allocation that can finish while the workers drain is finished before they exit
+both workers stopped after 2159 ms, the allocation finishing while they drained
+
+ ✓ |resilience| tests/resilience/graceful-shutdown.test.ts > R10: workers stopped with docker compose stop > an allocation that can finish while the workers drain is finished before they exit 30810ms
+ ✓ |resilience| tests/resilience/one-api-down.test.ts > R1 and SPEC 6: an instance is down > with api-1 stopped, 20 users each hold a different seat: every answer is 201 or 503, at most one hold each; then both instances serve again 10707ms
+ ✓ |resilience| tests/resilience/one-api-down.test.ts > R1 and SPEC 6: an instance is down > with both APIs stopped, the gateway answers 503 SERVICE_UNAVAILABLE as JSON, for reads and for holds 17251ms
+stdout | tests/resilience/one-api-down.test.ts > R1 and SPEC 6: an instance is down > with both APIs paused (they accept the connection and never answer), the gateway answers 503 as JSON after its read timeout
+both APIs paused: the gateway answered after 20011 ms
+
+ ✓ |resilience| tests/resilience/one-api-down.test.ts > R1 and SPEC 6: an instance is down > with both APIs paused (they accept the connection and never answer), the gateway answers 503 as JSON after its read timeout 31659ms
+ ✓ |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > died after claiming, before publishing: nothing happens until the lease ends, then the hold expires once 5000ms
+ ✓ |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > died after the broker confirmed, before recording it: the message exists and the row looks unpublished 5512ms
+ ✓ |resilience| tests/resilience/relay-crash.test.ts > R10: a relay that died leaves work that is picked up again > message lost after it was recorded as published: it is sent again once, after 60 s 11691ms
+stdout | tests/resilience/redis-outage.test.ts > R8 and SPEC 7.2: Redis is away > a stopped Redis: new holds are 503, replays, reads, confirm and cancel work, and holds recover within 10 s
+stopped Redis: a new hold was refused after 4 ms
+
+stdout | tests/resilience/redis-outage.test.ts > R8 and SPEC 7.2: Redis is away > a stopped Redis: new holds are 503, replays, reads, confirm and cancel work, and holds recover within 10 s
+stopped Redis: holds worked again 22 ms after Redis was healthy
+
+ ✓ |resilience| tests/resilience/redis-outage.test.ts > R8 and SPEC 7.2: Redis is away > a stopped Redis: new holds are 503, replays, reads, confirm and cancel work, and holds recover within 10 s 7674ms
+stdout | tests/resilience/redis-outage.test.ts > R8 and SPEC 7.2: Redis is away > a frozen Redis (paused, so the connection stays open and nothing answers): 503 within a bounded time
+frozen Redis: a new hold was refused after 508 ms
+
+ ✓ |resilience| tests/resilience/redis-outage.test.ts > R8 and SPEC 7.2: Redis is away > a frozen Redis (paused, so the connection stays open and nothing answers): 503 within a bounded time 11385ms
+stdout | tests/resilience/request-deadline.test.ts > a request that waits too long for the event lock > is answered by the API itself in time, and neither instance leaves the rotation
+slowest answer after 15024 ms
+
+ ✓ |resilience| tests/resilience/request-deadline.test.ts > a request that waits too long for the event lock > is answered by the API itself in time, and neither instance leaves the rotation 16691ms
+
+ Test Files  7 passed (7)
+      Tests  14 passed (14)
+   Start at  08:53:28
+   Duration  323.09s (tests 100%)
+
+exit 0

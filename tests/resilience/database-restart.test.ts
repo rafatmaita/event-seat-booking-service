@@ -77,20 +77,28 @@ describe('SPEC 4.1 and 6: PostgreSQL restarts while the application runs', () =>
       };
       const lanes = [0, 1, 2].map((lane) => loop(lane));
 
-      await sleep(2000); // a normal stretch before
-      const restartBegan = Date.now() - started;
-      await interrupt();
-      const restartEnded = Date.now() - started;
+      // Set in the try block; when it fails, the test fails there and these are never read.
+      let restartBegan!: number;
+      let restartEnded!: number;
+      let recovered!: number;
+      try {
+        await sleep(2000); // a normal stretch before
+        restartBegan = Date.now() - started;
+        await interrupt();
+        restartEnded = Date.now() - started;
 
-      // Requests work again within 30 s of the restart command's return.
-      const recovered = await waitFor(
-        'a new hold to succeed',
-        async () => (await hold(eventId, newUser('after'), ['E-9-9'])).status === 201,
-        30_000,
-      ).then(() => Date.now() - started);
-      await sleep(2000);
-      running = false;
-      await Promise.all(lanes);
+        // Requests work again within 30 s of the restart command's return.
+        recovered = await waitFor(
+          'a new hold to succeed',
+          async () => (await hold(eventId, newUser('after'), ['E-9-9'])).status === 201,
+          30_000,
+        ).then(() => Date.now() - started);
+        await sleep(2000);
+      } finally {
+        // Also when the restart or the wait fails: the lanes must not go on sending into the next test.
+        running = false;
+        await Promise.all(lanes);
+      }
 
       const during = answers.filter((answer) => answer.at >= restartBegan && answer.at <= recovered);
       const summary = new Map<string, number>();
