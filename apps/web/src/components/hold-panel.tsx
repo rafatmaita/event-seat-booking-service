@@ -34,7 +34,9 @@ export function HoldPanel({ hold, now, busy, onConfirm, onCancel, onZero }: Prop
   });
   return (
     <section className="panel hold-panel" data-testid="your-hold" aria-labelledby="hold-heading">
-      <h2 id="hold-heading">{t.holdHeading}</h2>
+      <h2 id="hold-heading" tabIndex={-1} data-focus-target="hold">
+        {t.holdHeading}
+      </h2>
       <p>
         <Fill text={t.yourHold} slot="seats">
           <SeatList ids={hold.seatIds} />

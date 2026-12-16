@@ -254,6 +254,7 @@ Targets to measure, not promises: p95 under 250 ms in normal use and under 500 m
 - If an offer lapses, its entry stays `offered` and is not re-queued.
 - A booking does not count as an active hold, so a user can book more than once.
 - During a RabbitMQ outage holds, confirms and cancels work and late confirms are still refused, but expired seats stay `held` until it returns.
+- The page is sent with `frame-ancestors 'none'`, `nosniff` and `Referrer-Policy: same-origin`, so no other page can put it in a frame. There is no full script policy (`script-src`): Next.js writes inline scripts into every page, and allowing them needs a nonce per request, which makes every page dynamic. The page has no user-written HTML, so this was left out on purpose.
 - `X-User-Id` can be impersonated by design. Production would need real authentication. A latin1 client sending `Ã©` and a UTF-8 client sending `é` send the same bytes, so they are the same user.
 - Workers are not restarted automatically after a crash (T3 must control when they return). The other worker carries on; `docker compose up -d` brings the dead one back.
 - Two API and two worker processes give process redundancy. PostgreSQL, Redis, RabbitMQ and Nginx remain single points of failure locally.

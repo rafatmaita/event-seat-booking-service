@@ -64,6 +64,13 @@ test('after a 429 the wait counts down', async ({ page, userName, eventId }) => 
     expect((await cancel(response.body.holdId, userName)).status).toBe(204);
   }
   await page.clock.install();
+  // The device clock is moved by the test, so the answers must say the same: the server's time then moves with it,
+  // as it would if both ran on real time, and the page's corrections of the offset stay out of the measurement.
+  await page.route('**/api/**', async (route) => {
+    const response = await route.fetch();
+    const deviceNow = await page.evaluate(() => Date.now());
+    return route.fulfill({ response, headers: { ...response.headers(), date: new Date(deviceNow).toUTCString() } });
+  });
   await signIn(page, userName);
   await seatButton(page, 'D-1-2', 'free').click();
   await page.getByRole('button', { name: 'Hold seats' }).click();
@@ -103,6 +110,10 @@ test('a lost answer does not create a second hold', async ({ page, userName, eve
   await page.getByRole('button', { name: 'Hold seats' }).click();
 
   await expect(holdPanel(page)).toContainText('E-1-1', { timeout: 8000 });
+  // Exactly two requests: the lost one and its replay. Read only once the second has been sent, then wait longer than
+  // the pause before a further retry (1 s) to prove that no third one follows.
+  await expect.poll(() => keys.length).toBe(2);
+  await page.waitForTimeout(2500);
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);

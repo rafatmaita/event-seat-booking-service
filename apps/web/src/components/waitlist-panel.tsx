@@ -4,6 +4,7 @@ import type { Section, WaitlistEntryDto } from '@booking/contracts';
 import { MAX_SEATS_PER_HOLD, SECTIONS } from '@booking/contracts';
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { useI18n } from '../i18n/context';
+import { focusIsLost, isInView } from '../lib/focus';
 
 interface Props {
   entries: readonly WaitlistEntryDto[];
@@ -36,21 +37,29 @@ export function WaitlistPanel({ entries, busy, joining, onJoin, onLeave }: Props
   // is on its way the buttons are disabled and cannot take focus, so this waits for it to end (hence `busy`).
   useEffect(() => {
     const gone = leaving.current;
-    if (busy || !gone || entries.some((entry) => entry.entryId === gone.entryId)) return;
+    if (busy || !gone) return;
+    const entry = entries.find((candidate) => candidate.entryId === gone.entryId);
+    if (entry) {
+      // Leaving did nothing: the entry was offered at the same moment. The place is forgotten, or minutes later it
+      // would pull the focus away when the offer is confirmed.
+      if (entry.status !== 'waiting') leaving.current = null;
+      return;
+    }
     leaving.current = null;
-    // Only if the focus was lost with the button. Someone who has moved on to a seat or a field keeps it.
-    const active = document.activeElement;
-    const lost = !active || active === document.body || list.current?.contains(active);
-    if (!lost) return;
+    // Only if the focus was lost with the button (or sits on one that is still here). Someone who has moved on to a
+    // seat or a field keeps it.
+    if (!focusIsLost() && !list.current?.contains(document.activeElement)) return;
     const buttons = list.current?.querySelectorAll('button') ?? [];
-    (buttons[Math.min(gone.index, buttons.length - 1)] ?? sectionSelect.current)?.focus();
+    const next = buttons[Math.min(gone.index, buttons.length - 1)] ?? sectionSelect.current;
+    next?.focus({ preventScroll: isInView(next) });
   }, [entries, busy]);
 
   async function leave(entryId: string, event: MouseEvent<HTMLButtonElement>) {
     const buttons = [...(list.current?.querySelectorAll('button') ?? [])];
     leaving.current = { entryId, index: buttons.indexOf(event.currentTarget) };
-    if (await onLeave(entryId)) return;
-    // A lost answer may still have been a success: the next poll can remove the entry. Keep the place for a few polls.
+    await onLeave(entryId);
+    // The next poll removes the entry, after a success and after a lost answer that was one. Keep the place for a few
+    // polls only: if the entry is still there then, nothing happened.
     window.setTimeout(() => {
       if (leaving.current?.entryId === entryId) leaving.current = null;
     }, STALE_AFTER_MS);

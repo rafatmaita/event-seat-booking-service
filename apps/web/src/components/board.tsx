@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n/context';
 import { createApi, type ApiResult } from '../lib/api';
 import { createPoller, type Poller } from '../lib/polling';
+import { focusFirstUsable, focusIsLost } from '../lib/focus';
 import { createServerClock } from '../lib/server-clock';
 import { createUserAction } from '../lib/user-action';
 import type { Messages } from '../i18n/index';
@@ -30,7 +31,6 @@ const POLL_TIMEOUT_MS = 4000;
 /** One click is sent up to this many times, and only when no answer came back at all. */
 const SEND_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 1000;
-const deviceNow = () => Date.now();
 /** Waits, and gives up with the signal's reason when the page is left. */
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -48,6 +48,16 @@ const pause = (ms: number, signal: AbortSignal) =>
 
 /** The change the user made last; only its own button shows that it is busy. */
 type Action = 'hold' | 'confirm' | 'cancel' | 'join' | 'leave';
+
+/** A place on the page the keyboard is sent to first when the control that had it is gone. */
+type FocusTarget = 'hold' | 'notice' | 'map';
+const FOCUS_SELECTOR = {
+  hold: '[data-focus-target="hold"]',
+  notice: '[data-focus-target="notice"]',
+  map: '.seat[tabindex="0"]',
+} as const;
+/** How long the buttons of a hold that replaced another one stay off: a click meant for the old one must not reach it. */
+const SETTLE_MS = 1000;
 
 /**
  * Everything on screen that belongs to one user. The page gives it `key={name}`, so a new name starts from nothing and
@@ -68,16 +78,24 @@ export function Board({ name }: { name: string }) {
   const [notice, setNotice] = useState<keyof Messages | null>(null);
   const [noticeSeats, setNoticeSeats] = useState<string[]>([]);
   const [blockedUntil, setBlockedUntil] = useState<number | null>(null);
+  /** The answer to the last Hold, shown in the sticky panel. Another action, or a new choice of seats, ends it. */
+  const [holdAnswer, setHoldAnswer] = useState<ShownError | null>(null);
+  /** The hold that has just replaced another one: its buttons wait a moment. */
+  const [settlingHold, setSettlingHold] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ target: FocusTarget } | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
   const eventLoaded = useRef(false);
   const pollerRef = useRef<Poller | null>(null);
   /** Counts changes made by this user; an answer to a poll that began before a change is out of date. */
   const changes = useRef(0);
   const lastHold = useRef<ActiveHoldDto | null>(null);
+  /** The control inside the board that last had the keyboard; forgotten when the person points elsewhere. */
+  const lastFocused = useRef<HTMLElement | null>(null);
   /** True while a click of this user is on its way: what the server will answer is not yet known. */
   const inFlight = useRef(false);
   /** Ends when this board is left (another name, or the page closing): its clicks send nothing more. */
   const lifetime = useRef(new AbortController());
-  const waitSeconds = useSecondsLeft(blockedUntil, deviceNow);
+  const waitSeconds = useSecondsLeft(blockedUntil, clock.nowMs);
 
   useEffect(() => {
     lifetime.current = new AbortController();
@@ -105,19 +123,27 @@ export function Board({ name }: { name: string }) {
         setOffline(false);
         setSeats(seatsResult.value);
         const before = lastHold.current;
-        lastHold.current = meResult.value.activeHold;
-        // The hold is gone. Only the server's answer says why: a booking with its seats means it was confirmed (here, in
-        // another tab, or with a lost answer); otherwise, close to its end, it ran out. While a click of ours is on its
-        // way the answer to that click says it, and nothing is guessed.
-        if (before && !meResult.value.activeHold && !inFlight.current) {
+        const current = meResult.value.activeHold;
+        // While a click of ours is on its way the hold that vanished is remembered: its end is explained afterwards.
+        // While a click is on its way a hold that is remembered is not replaced by another one, nor forgotten: the first
+        // poll after the click explains its end, and starts the settle time of the new one. The same hold is renewed,
+        // because its end may have moved (the server's expiry is the one that counts).
+        lastHold.current = inFlight.current && before && current?.holdId !== before.holdId ? before : current;
+        // The hold is gone, or another one has taken its place. Only the server's answer says why: a booking with its
+        // seats means it was confirmed (here, in another tab, or with a lost answer); otherwise, close to its end, it
+        // ran out. While a click of ours is on its way the answer to that click says it, and nothing is guessed.
+        if (before && before.holdId !== current?.holdId && !inFlight.current) {
           const held = [...before.seatIds].sort().join();
           const booking = meResult.value.bookings.find((b) => [...b.seatIds].sort().join() === held);
           if (booking) {
             setNoticeSeats(booking.seatIds);
             setNotice('noticeConfirmed');
+            // A confirm whose answers were all lost has said "no answer"; the server has now said it worked.
+            setError((shown) => (shown?.code === 'NETWORK' ? null : shown));
           } else if (Date.parse(before.expiresAt) - clock.nowMs() < 2000) {
             setNotice('noticeExpired');
           }
+          if (current) setSettlingHold(current.holdId);
         }
         setMe(meResult.value);
         // A seat that someone else took is no longer a choice.
@@ -144,6 +170,49 @@ export function Board({ name }: { name: string }) {
     };
   }, [api, clock]);
 
+  useEffect(() => {
+    if (settlingHold === null) return;
+    const timer = setTimeout(() => setSettlingHold(null), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [settlingHold]);
+
+  // The keyboard follows the person: it is only moved when what had it is gone, and then to the first place that can
+  // take it. This is checked after every render, so a poll that disables or removes the focused control (a seat that
+  // was taken, a hold that ended or was replaced) is covered as well as the answer to a click.
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      lastFocused.current = target instanceof HTMLElement && boardRef.current?.contains(target) ? target : null;
+    };
+    const forget = () => {
+      lastFocused.current = null;
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('pointerdown', forget, true);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('pointerdown', forget, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (busyAction !== null) return; // the pressed button is disabled while it works; its place is found when it is done
+    const request = focusRequest;
+    if (request) setFocusRequest(null);
+    const remembered = lastFocused.current;
+    if ((!request && !remembered) || !document.hasFocus() || !focusIsLost()) return;
+    const root = boardRef.current;
+    const find = (target: FocusTarget) => root?.querySelector<HTMLElement>(FOCUS_SELECTOR[target]);
+    const notice = find('notice');
+    focusFirstUsable([
+      request ? find(request.target) : null,
+      remembered,
+      find('hold'),
+      notice?.textContent ? notice : null,
+      find('map'),
+    ]);
+  });
+
   // The latest selection, so `toggle` stays the same function and the 500 seats do not all re-render.
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
@@ -157,12 +226,19 @@ export function Board({ name }: { name: string }) {
       next.add(seatId);
     }
     setLimitReached(false);
+    setHoldAnswer(null);
     setSelected(next);
   }, []);
 
   const clear = () => {
     setSelected(new Set());
     setLimitReached(false);
+  };
+
+  const clearByUser = () => {
+    clear();
+    setHoldAnswer(null);
+    setFocusRequest({ target: 'map' });
   };
 
   /** Sends one click. The same key goes again only when no answer came at all; any answer ends the click. */
@@ -186,11 +262,12 @@ export function Board({ name }: { name: string }) {
   async function change<T>(
     action: Action,
     call: (signal: AbortSignal) => Promise<ApiResult<T>>,
-    onDone: (value: T) => void,
+    onDone: (value: T) => FocusTarget | void,
   ): Promise<boolean> {
     const signal = lifetime.current.signal;
     setBusyAction(action);
     setError(null);
+    setHoldAnswer(null);
     setNotice(null);
     inFlight.current = true;
     let result: ApiResult<T>;
@@ -203,13 +280,23 @@ export function Board({ name }: { name: string }) {
     }
     changes.current++;
     setBusyAction(null);
+    let focusTo: FocusTarget | void = undefined;
     if (result.ok) {
-      onDone(result.value);
+      focusTo = onDone(result.value);
     } else if (result.code === 'RATE_LIMITED') {
-      setBlockedUntil(Date.now() + (result.retryAfterSeconds ?? 1) * 1000);
+      // The server's clock, so a correction of the device clock during the wait does not change its length.
+      setBlockedUntil(clock.nowMs() + (result.retryAfterSeconds ?? 1) * 1000);
+      if (action === 'hold') setHoldAnswer({ code: result.code });
     } else {
-      setError({ code: result.code, ...(result.unavailable ? { unavailable: result.unavailable } : {}) });
+      const shown: ShownError = {
+        code: result.code,
+        ...(result.unavailable ? { unavailable: result.unavailable } : {}),
+      };
+      setError(shown);
+      if (action === 'hold') setHoldAnswer(shown);
     }
+    // Where the keyboard goes if the pressed button is gone or disabled is decided after the page has changed.
+    if (focusTo) setFocusRequest({ target: focusTo });
     pollerRef.current?.refresh();
     return result.ok;
   }
@@ -226,6 +313,7 @@ export function Board({ name }: { name: string }) {
       (held) => {
         setActiveHold({ holdId: held.holdId, seatIds: held.seatIds, expiresAt: held.expiresAt, fromWaitlist: false });
         clear();
+        return 'hold';
       },
     );
 
@@ -237,6 +325,7 @@ export function Board({ name }: { name: string }) {
         setActiveHold(null);
         setNoticeSeats(booked.seatIds);
         setNotice('noticeConfirmed');
+        return 'notice';
       },
     );
 
@@ -247,6 +336,7 @@ export function Board({ name }: { name: string }) {
       () => {
         setActiveHold(null);
         setNotice('noticeCancelled');
+        return 'notice';
       },
     );
 
@@ -278,13 +368,19 @@ export function Board({ name }: { name: string }) {
 
   // The order of the page is the order of reading and of the Tab key (SPEC section 8): the map is what people come for.
   return (
-    <div className="board">
+    <div className="board" ref={boardRef}>
       <EventHeader event={event} freeSeats={freeSeats} totalSeats={seats?.length ?? 0} />
       <ConnectionStatus offline={offline} />
-      <div role="status" className={notice ? 'notice' : undefined} data-testid="notice">
+      <div
+        role="status"
+        className={notice ? 'notice' : undefined}
+        data-testid="notice"
+        data-focus-target="notice"
+        tabIndex={-1}
+      >
         {notice && (
           <Fill text={t[notice]} slot="seats">
-            <SeatList ids={noticeSeats} prose />
+            <SeatList ids={noticeSeats} />
           </Fill>
         )}
       </div>
@@ -295,7 +391,8 @@ export function Board({ name }: { name: string }) {
         <HoldPanel
           hold={activeHold}
           now={clock.nowMs}
-          busy={busy}
+          key={activeHold.holdId}
+          busy={busy || settlingHold === activeHold.holdId}
           onConfirm={() => void confirmHold(activeHold)}
           onCancel={() => void cancelHold(activeHold)}
           onZero={holdReachedZero}
@@ -316,9 +413,9 @@ export function Board({ name }: { name: string }) {
           blocked={busy || activeHold !== null || waiting}
           holding={busyAction === 'hold'}
           hasHold={activeHold !== null}
-          error={error}
+          answer={holdAnswer}
           waitSeconds={waitSeconds}
-          onClear={clear}
+          onClear={clearByUser}
           onHold={() => void holdSelected()}
         />
         <WaitlistPanel

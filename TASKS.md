@@ -69,7 +69,7 @@ Letters group tasks by phase. **Work in the order below**, not alphabetically: t
 | 6 | E01, E02 | **T2** | |
 | 7 | E03, F01, F02 | `waitlist`, **T3** | 3 |
 | 8 | I01, G02 | Failure windows, complete API | |
-| 9 | H01, H02, H03, H04 | Web page and browser tests | 4 |
+| 9 | H01, H02, H03, H04, H05 | Web page and browser tests | 4 |
 | 10 | I02, J01, K01, K02 | Outages, load report, fresh clone, audit | 5 |
 | 11 | K03 | Optional monitoring | |
 | 12 | L01, L02, L03 | Documents, session export, submission package | 6 |
@@ -810,6 +810,24 @@ export function createUserAction(): { key: string };   // one key per click; reu
 - [x] Find the cause of the failure reported once in H03 for `hold.spec.ts` "a lost answer does not create a second hold": run that test 20 times (`--repeat-each=20`) and keep the full error if it fails. If it never fails, say so; do not invent a cause and do not add retries.
 - [x] `UP`, then run the full e2e suite twice, `npm test` once, typecheck, lint, format check. Expected: all pass. Retake the board screenshots in `evidence/` (both languages, both widths, invented names) and look at every one.
 - [x] Commit: `fix: settle the review points of the web page`
+
+### H05: Page fixes from the final review
+
+**Priority** P1 · **Depends on** H04, J01 · **Covers** SPEC §8 and §9 (page) · **Status:** tested
+
+**Files**
+- Modify: `apps/web/**`, `tests/e2e/**`, `docs/AI_MISTAKES.md`, SPEC §11 (the accepted limit of web-7)
+
+- [x] Fix every finding in the independent web audit (web-1 to web-7). Each was verified in the code first; the browser test was written first and seen to fail. For web-2 one focus rule serves the whole page: focus moves only when it was really lost, and is never taken from a person who has chosen another place. For web-7 the page sends `frame-ancestors 'none'`, `nosniff` and `Referrer-Policy: same-origin`, and SPEC §11 says why there is no full script policy.
+- [x] The error copy in the sticky panel is only the answer to the last Hold, and goes away when the selection changes.
+- [x] The room the page keeps above the sticky panel is the panel's measured height, so the last content is reachable in every state, including an error and six seats.
+- [x] The focus move after Leave does not scroll the page away (`preventScroll` when the target is in view).
+- [x] Arabic sentences use the Arabic comma between seat ids everywhere. The pinned `', '` in the Arabic-mode assertions of `tests/e2e/arabic.spec.ts` was changed to the Arabic comma for this copy change only.
+- [x] Correct the stale comments in `SelectionPanel` and `SeatList`.
+- [x] Make the two race-prone browser tests exact without weakening them (`Tab from the map to Hold does not scroll the page`, `a lost answer does not create a second hold`).
+- [x] Retake `evidence/h04-board-*` and `evidence/h04-fix-answer-*-409` as `h05-*` with invented names, remove the replaced files, and look at every image.
+- [x] Checks: `npm run test:e2e` twice, `npm test`, typecheck, lint, format check. Expected: exit 0.
+- [x] Commit: `fix: settle the final review points of the web page`
 
 ---
 

@@ -530,14 +530,15 @@ select {
     display: block;
   }
 
-  /* A seat reached with the keyboard is scrolled to above the panel, not under it. */
+  /* A seat reached with the keyboard is scrolled to above the panel, not under it. The page sets --sticky-room to the
+     panel's height; 12rem is only what the first paint assumes. */
   html:has(.selection-sticky) {
-    scroll-padding-bottom: 12rem;
+    scroll-padding-bottom: calc(var(--sticky-room, 12rem) + 0.5rem);
   }
 
   /* The padding is for seats. The panel's own controls always sit in that strip, so it must not scroll for them. */
   .selection-sticky :is(button, a, select) {
-    scroll-margin-bottom: -12rem;
+    scroll-margin-bottom: calc(-1 * (var(--sticky-room, 12rem) + 0.5rem));
   }
 }
 

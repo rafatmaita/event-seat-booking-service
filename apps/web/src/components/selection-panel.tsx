@@ -1,6 +1,7 @@
 'use client';
 
 import { MAX_SEATS_PER_HOLD } from '@booking/contracts';
+import { useEffect, useRef } from 'react';
 import { useI18n } from '../i18n/context';
 import { ErrorEcho } from './error-message';
 import type { ShownError } from './error-message';
@@ -13,8 +14,8 @@ interface Props {
   blocked: boolean;
   holding: boolean;
   hasHold: boolean;
-  /** The last answer that went wrong and the wait of a 429, repeated here because the real message is off screen. */
-  error: ShownError | null;
+  /** The answer to the last Hold, if it went wrong; repeated here because the real message can be off screen. */
+  answer: ShownError | null;
   waitSeconds: number;
   onClear: () => void;
   onHold: () => void;
@@ -27,18 +28,39 @@ export function SelectionPanel({
   blocked,
   holding,
   hasHold,
-  error,
+  answer,
   waitSeconds,
   onClear,
   onHold,
 }: Props) {
   const { t, tf } = useI18n();
   // The answer to a failed Hold stays with the panel even when the refresh dropped every seat that was chosen
-  // (a taken seat is no longer a choice), or the reason would leave the screen with the seats.
-  const showsAnswer = error !== null || waitSeconds > 0;
+  // (a taken seat is no longer a choice), or the reason would leave the screen with the seats. A wait that is over
+  // has nothing left to say.
+  const shown = answer !== null && (answer.code !== 'RATE_LIMITED' || waitSeconds > 0) ? answer : null;
+  const sticky = selected.size > 0 || shown !== null;
+  const panel = useRef<HTMLElement>(null);
+
+  // The room the page keeps above the panel (CSS `scroll-padding`) is the panel's own height, whatever it holds.
+  useEffect(() => {
+    const element = panel.current;
+    if (!sticky || !element) return;
+    const root = document.documentElement;
+    const publish = () =>
+      root.style.setProperty('--sticky-room', `${Math.ceil(element.getBoundingClientRect().height)}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--sticky-room');
+    };
+  }, [sticky]);
+
   return (
     <section
-      className={`panel selection${selected.size > 0 || showsAnswer ? ' selection-sticky' : ''}`}
+      ref={panel}
+      className={`panel selection${sticky ? ' selection-sticky' : ''}`}
       data-testid="selection"
       aria-live="polite"
     >
@@ -56,7 +78,7 @@ export function SelectionPanel({
         </p>
       )}
       {limitReached && <p className="field-error">{tf('selectionLimit', { max: MAX_SEATS_PER_HOLD })}</p>}
-      <ErrorEcho error={error} waitSeconds={waitSeconds} />
+      <ErrorEcho error={shown} waitSeconds={waitSeconds} />
       <p>
         <button type="button" className="primary" disabled={selected.size === 0 || blocked} onClick={onHold}>
           {holding ? t.holdBusy : t.holdButton}

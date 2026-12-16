@@ -4,13 +4,12 @@ import { Fragment } from 'react';
 import { useI18n } from '../i18n/context';
 
 /**
- * Seat ids joined by commas. Each id is its own left-to-right run that never breaks across lines, so a list that
- * wraps in a right-to-left sentence still reads B-4-7 and not 7-4-B. In an Arabic sentence (`prose`) the comma is
- * the Arabic one; other lists keep the Latin comma, which the existing browser tests look for.
+ * Seat ids joined by commas, the Arabic one in Arabic. Each id is its own left-to-right run that never breaks across
+ * lines, so a list that wraps in a right-to-left sentence still reads B-4-7 and not 7-4-B.
  */
-export function SeatList({ ids, prose = false }: { ids: readonly string[]; prose?: boolean }) {
+export function SeatList({ ids }: { ids: readonly string[] }) {
   const { locale } = useI18n();
-  const separator = prose && locale === 'ar' ? '، ' : ', ';
+  const separator = locale === 'ar' ? '، ' : ', ';
   return ids.map((id, index) => (
     <Fragment key={id}>
       {index > 0 && separator}
