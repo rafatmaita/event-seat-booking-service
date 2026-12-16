@@ -1,0 +1,28 @@
+I02: `npm run test:resilience`, all ten files, run once on the final code, after the integration and e2e runs
+(see integration-tests.txt), against the rebuilt stack.
+Date: 2026-12-16 (UTC). Machine: macOS 27.2.1 on arm64, Docker 29.8.2, Node v24.21.0, pnpm 12.29.0 via npx.
+Base commit 57d5465 plus the uncommitted I02 changes.
+Local paths, host names and user names were removed ("<project root>"); no result was edited.
+After the run: all services healthy, booking.dlq has 0 messages, /health answers {"status":"ok","database":"up","redis":"up"}.
+
+$ npm run test:resilience
+
+> event-seat-booking-service@0.0.0 test:resilience
+> vitest run --config vitest.resilience.config.ts --passWithNoTests
+
+
+ RUN  v5.1.2 <path>/new folder 2 /event-seat-booking-service
+
+
+ Test Files  10 passed (10)
+      Tests  21 passed (21)
+   Start at  05:28:26
+   Duration  593.89s (tests 100%)
+
+exit code: 0
+
+Not in the log above (the default reporter prints no per-test lines): the files are api-crash, broker-outage, crash-before-ack,
+database-restart, frozen-worker, graceful-shutdown, one-api-down, poison-message, redis-outage, relay-crash.
+The outage tests also cover: a frozen (paused) Redis gives 503 within 3 s; after a real RabbitMQ stop and start each worker
+has exactly one consumer per work queue, with no process restarted; both APIs stopped and both paused give a JSON 503
+from Nginx; booking.dlq has the same length before and after each file.

@@ -643,13 +643,13 @@ export const unpauseServices: (names: string[]) => Promise<void>;
 ```
 Every file restores all services in `afterAll`, even after a failure.
 
-- [x] `relay-crash.test.ts`. No test hook exists in the worker, so the state a dead relay leaves behind is written by SQL while the workers are killed. Say so in a comment and in the evidence.
+- [x] `relay-crash.test.ts`. No test hook exists in the worker, so the state a dead relay leaves behind is written by SQL. The first case keeps the workers running (a dead worker would not let the 2 s lease be measured), the other two kill them first and the second holds the event lock while they start. Say so in a comment and in the evidence.
   - `died after claiming, before publishing`: overdue hold, `claimed_until` 2 s ahead, `published_at` null; start the workers; the hold expires once, after the lease ends.
   - `died after the broker confirmed, before recording it`: the same row, and the test publishes the message itself; the hold expires once, the row has one `completed_at`, and `expectNoViolations` holds.
   - `message lost after it was recorded as published`: `published_at` 80 s ago and no message; it is sent again, and `resend_count` is 1.
 - [x] `poison-message.test.ts`
-  - `an unknown version goes straight to the DLQ`: publish `schemaVersion: 99` with a new `messageId`; it appears in `booking.dlq` within 5 s.
-  - `a message that keeps failing stops after the delivery limit, then recovers`: the test locks one seat row, so each allocation attempt fails at the 10 s lock timeout; within 150 s the message is in `booking.dlq`; after the lock is released, the reconciler re-sends the work and the waiter gets exactly one offer. Test timeout 12 minutes.
+  - `an unknown version goes straight to the DLQ`: publish `schemaVersion: 99` with a new `messageId`; it appears in `booking.dlq` within 5 s, with death reason `rejected` (refused at its first delivery).
+  - `a message that keeps failing stops after the delivery limit, then recovers`: the test locks one seat row, so each allocation attempt fails at the 10 s lock timeout; within 150 s, and later than 30 s, the message is in `booking.dlq` with death reason `delivery_limit` (`x-delivery-limit` is 5, so the sixth failed delivery is the one that dead-letters; the header shows 6); after the lock is released, the reconciler re-sends the work and the waiter gets exactly one offer. Test timeout 12 minutes.
   - Read the DLQ with `get` and put back every message that is not the test's own.
 - [x] `crash-before-ack.test.ts`
   - `duplicates are acknowledged, not retried into the DLQ`: repeat T3's duplicate delivery, wait 45 s (longer than all five retry delays together), then assert that `booking.dlq` did not grow. T3 itself looks after one second, so it sees a message refused at once, but a failing handler only through `last_error`.
@@ -817,24 +817,24 @@ export function createUserAction(): { key: string };   // one key per click; reu
 
 ### I02: Outages, and the recorded T1–T5 run
 
-**Priority** P0 · **Depends on** I01, G02 · **Covers** R5, R7, R8, R9, R10; **T1–T5** evidence · **Status:** planned
+**Priority** P0 · **Depends on** I01, G02 · **Covers** R5, R7, R8, R9, R10; **T1–T5** evidence · **Status:** tested
 
 **Files**
 - Create: `tests/resilience/{redis-outage,broker-outage,database-restart,one-api-down,api-crash,graceful-shutdown}.test.ts`, `evidence/integration-tests.txt`, `evidence/resilience-tests.txt`
 
 **Consumes** `tests/support/services.ts` from I01. **Produces** evidence files.
 
-- [ ] `redis-outage.test.ts`: create a hold with a key, stop `redis`; then a new hold is 503 `SERVICE_UNAVAILABLE`, the replay with the key is the identical 201, reads, confirm and cancel work, and `/health` is 200 with `degraded` and `redis: "down"`. Start `redis`; new holds succeed within 10 s.
-- [ ] `broker-outage.test.ts`: stop `rabbitmq`; hold, confirm and cancel still work; an overdue hold is refused on confirm with `HOLD_EXPIRED` while its seat stays `held`; a seat released to a waiter stays `held` for others. Start `rabbitmq`; within 90 s the overdue seat is free and the waiter has exactly one offer, with no worker restarted (compare `docker inspect` start times).
-- [ ] `database-restart.test.ts`: send requests continuously while `docker compose restart postgres` runs; every answer during the restart is 503 or a normal result, never 500; requests succeed again within 30 s; the start times of the API and worker containers are unchanged.
-- [ ] `one-api-down.test.ts`: stop `api-1`; 20 users each hold a different seat; every answer is 201 or 503, and every user has at most one hold; start it again and both instance ids reappear. With both APIs stopped, the gateway answers 503 `SERVICE_UNAVAILABLE` as JSON.
-- [ ] `api-crash.test.ts`:
+- [x] `redis-outage.test.ts`: create a hold with a key, stop `redis`; then a new hold is 503 `SERVICE_UNAVAILABLE`, the replay with the key is the identical 201, reads, confirm and cancel work, and `/health` is 200 with `degraded` and `redis: "down"`. Start `redis`; new holds succeed within 10 s.
+- [x] `broker-outage.test.ts`: stop `rabbitmq`; hold, confirm and cancel still work; an overdue hold is refused on confirm with `HOLD_EXPIRED` while its seat stays `held`; a seat released to a waiter stays `held` for others. Start `rabbitmq`; within 90 s the overdue seat is free and the waiter has exactly one offer, with no worker restarted (compare `docker inspect` start times).
+- [x] `database-restart.test.ts`: send requests continuously while `docker compose restart postgres` runs; every answer during the restart is 503 or a normal result, never 500; requests succeed again within 30 s; the start times of the API and worker containers are unchanged.
+- [x] `one-api-down.test.ts`: stop `api-1`; 20 users each hold a different seat; every answer is 201 or 503, and every user has at most one hold; start it again and both instance ids reappear. With both APIs stopped, the gateway answers 503 `SERVICE_UNAVAILABLE` as JSON.
+- [x] `api-crash.test.ts`:
   - `a keyed request survives an API crash`: hold the event lock, send a hold with a key, SIGKILL both APIs, unlock, start them; the retry with the same key is 201 and the user has exactly one hold.
   - `a lost response is replayed`: after a committed hold with a key, kill and start both APIs; the retry has the identical status and body.
-- [ ] `graceful-shutdown.test.ts`: `docker compose stop worker-1 worker-2` while allocations are pending; both exit with code 0 within the grace period; after a start, every item completes once and there are no violations.
-- [ ] Run `npm run test:resilience`. Expected: pass. Fix causes, not tests. For each new test that passed the first time, show it can fail, as in I01.
-- [ ] Run `UP`, `npm test` and `npm run test:resilience` once more. Save the output of each with date, machine, versions and exit code in the two evidence files. Remove user names and local paths, and say that you did.
-- [ ] Commit: `test: cover outages and record the T1-T5 run`
+- [x] `graceful-shutdown.test.ts`: `docker compose stop worker-1 worker-2` while allocations are pending; both exit with code 0 within the grace period; after a start, every item completes once and there are no violations.
+- [x] Run `npm run test:resilience`. Expected: pass. Fix causes, not tests. For each new test that passed the first time, show it can fail, as in I01.
+- [x] Run `UP`, `npm test` and `npm run test:resilience` once more. Save the output of each with date, machine, versions and exit code in the two evidence files. Remove user names and local paths, and say that you did.
+- [x] Commit: `test: cover outages and record the T1-T5 run`
 
 ### J01: Load script and measured run
 

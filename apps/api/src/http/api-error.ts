@@ -13,8 +13,9 @@ export class ApiError extends Error {
     readonly code: ErrorCode,
     message: string,
     readonly extra: ErrorExtra = {},
+    options?: { cause: unknown },
   ) {
-    super(message);
+    super(message, options);
   }
 }
 

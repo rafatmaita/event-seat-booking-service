@@ -1,0 +1,45 @@
+I02: `npm test` and the Playwright suite, run on the final code.
+Date: 2026-12-16 (UTC). Machine: macOS 27.2.1 on arm64, Docker 29.8.2, Node v24.21.0, pnpm 12.29.0 via npx.
+Base commit 57d5465 plus the uncommitted I02 changes, committed right after this run as "test: cover outages and record the T1-T5 run".
+The stack was rebuilt first with `docker compose up -d --build --wait` (all services healthy).
+Local paths, host names and user names were removed from the output below ("<project root>"); no result was edited.
+
+$ npm test
+
+> event-seat-booking-service@0.0.0 test
+> npm run build && vitest run --project unit --project core --project integration --passWithNoTests
+
+
+> event-seat-booking-service@0.0.0 build
+> npm run generate && tsc -b
+
+
+> event-seat-booking-service@0.0.0 generate
+> cd packages/database && CHECKPOINT_DISABLE=1 ./node_modules/.bin/prisma generate
+
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+
+✔ Generated Prisma Client (7.10.1) to ./src/generated in 30ms
+
+
+ RUN  v5.1.2 <path>/new folder 2 /event-seat-booking-service
+
+
+ Test Files  48 passed (48)
+      Tests  305 passed (305)
+   Start at  05:16:35
+   Duration  82.76s (tests 98%, transform 1%, import 1%)
+
+exit code: 0
+
+$ npm run test:e2e   (second run; the first run is explained below)
+  64 passed (2.0m)
+exit code: 0
+
+First e2e run: 63 passed, 1 failed (exit code 1): page-fixes.spec.ts "Tab from the map to Hold does not scroll the page"
+failed with "route.fetch: Test ended" inside the test's own route callback (a request still in flight when the test ended).
+That spec is not touched by I02. It then passed 5 of 5 with --repeat-each=5 over the whole file (165 passed, exit code 0),
+and the full suite was run again and passed 64 of 64 (above). Nothing was changed or skipped. It is recorded here as an
+observed flake of that test, not as a fix.
