@@ -69,7 +69,7 @@ Letters group tasks by phase. **Work in the order below**, not alphabetically: t
 | 6 | E01, E02 | **T2** | |
 | 7 | E03, F01, F02 | `waitlist`, **T3** | 3 |
 | 8 | I01, G02 | Failure windows, complete API | |
-| 9 | H01, H02, H03 | Web page and browser tests | 4 |
+| 9 | H01, H02, H03, H04 | Web page and browser tests | 4 |
 | 10 | I02, J01, K01, K02 | Outages, load report, fresh clone, audit | 5 |
 | 11 | K03 | Optional monitoring | |
 | 12 | L01, L02, L03 | Documents, session export, submission package | 6 |
@@ -779,6 +779,37 @@ export function createUserAction(): { key: string };   // one key per click; reu
 - [x] `UP`, run `npm run test:e2e`. Expected: all pass. Save English and Arabic screenshots in `evidence/`, with invented names only.
 - [x] Review the page at phone width, and with the accessibility tree. Fix what blocks use.
 - [x] Commit: `feat: add waitlist offers and the Arabic layout`
+
+### H04: Page fixes left over from the reviews
+
+**Priority** P0 · **Depends on** H03 · **Covers** SPEC §8 · **Status:** tested
+
+**Files**
+- Modify: `apps/web/src/components/*`, `apps/web/src/i18n/{en,ar}.ts`, `apps/web/src/app/globals.css`, `apps/web/src/lib/*` as needed
+- Test: `tests/e2e/*.spec.ts`, `tests/unit/web-lib.test.ts` (add cases; never weaken one)
+
+- [x] Write failing tests for the behaviour below, and see each fail:
+  - A name change stops the old user's click: the answer to a hold is lost (network failure), the user changes the name during the retry pause, and no further hold request with the old name is sent.
+  - An answered failure (503 and 409) is sent exactly once.
+  - Pressing "Change name" and then "Cancel" keeps the selection.
+  - After a 429 the Hold button stays disabled until `Retry-After` has passed, even when another action clears the message.
+  - At zero, while `/me` still returns the hold, Confirm is disabled (mock `/me` so that polling alone cannot pass the test).
+  - Only the button that was pressed shows its busy text ("Holding…", "Joining…"); the others are only disabled.
+  - At 375 px the seat map starts above the waitlist panel, and the Hold button is fully inside the viewport once a seat is selected, without scrolling away from the map.
+- [x] Implement them at the cause.
+- [x] Order of the page: event, notices, offer, hold panel, legend and seat map, selection, waitlist, bookings. The map is what people come for. On wide screens the panels may sit in a side column next to the map. At phone width the selection panel with the Hold button sticks to the bottom of the screen while at least one seat is selected; it must not cover focused elements or the last content. DOM order equals reading and tab order in both languages.
+- [x] Copy:
+  - Cancelled: say only that the hold is cancelled. Do not say the seats are free: with a waitlist they go to the next person. English and Arabic.
+  - Arabic offer text must say the seats are held temporarily (مؤقتًا), not booked.
+  - Use the Arabic comma between seat ids in Arabic sentences, and `SeatList` in the confirmed notice.
+  - Show the seat map keyboard hint, which exists in both languages but is never shown. Remove unused messages (`languageLabel`).
+  - Event time: keep the format SPEC §8 fixes (`Sun 20 June, 21:00 (Asia/Amman 20:00)`), but the bracketed part must never break across lines or be reordered in Arabic.
+- [x] After "Leave waitlist" the keyboard focus moves to a sensible place, not to the top of the page. User names in "Booking as" are isolated with `bdi`.
+- [x] Correct the comments that are wrong: STEP_MS in `server-clock.ts` (a slow answer makes the countdown run long, not short), `onZero` in `hold-panel.tsx`, `countdown.tsx` (aria), `drawnX` in `arabic.spec.ts`.
+- [x] In `docs/AI_MISTAKES.md` record the confirmed H02 review findings (the page decided by itself that a hold was over; it said "expired" for seats that were booked) if they are not there. Only what really happened.
+- [x] Find the cause of the failure reported once in H03 for `hold.spec.ts` "a lost answer does not create a second hold": run that test 20 times (`--repeat-each=20`) and keep the full error if it fails. If it never fails, say so; do not invent a cause and do not add retries.
+- [x] `UP`, then run the full e2e suite twice, `npm test` once, typecheck, lint, format check. Expected: all pass. Retake the board screenshots in `evidence/` (both languages, both widths, invented names) and look at every one.
+- [x] Commit: `fix: settle the review points of the web page`
 
 ---
 

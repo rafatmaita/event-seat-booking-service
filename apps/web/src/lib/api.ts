@@ -29,7 +29,7 @@ interface CallOptions {
 
 /** A change that has not been answered by now counts as a network failure; the server may still have done it. */
 const CHANGE_TIMEOUT_MS = 20_000;
-const giveUpAfter = () => AbortSignal.timeout(CHANGE_TIMEOUT_MS);
+const limited = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(CHANGE_TIMEOUT_MS)]);
 
 const isErrorCode = (value: unknown): value is ErrorCode => ERROR_CODES.some((code) => code === value);
 
@@ -86,14 +86,17 @@ export function createApi(userName: string, clock?: ServerClock) {
     event: (signal?: AbortSignal) => call<EventResponse>('GET', `/events/${EVENT_ID}`, { signal }),
     seats: (signal?: AbortSignal) => call<SeatDto[]>('GET', `/events/${EVENT_ID}/seats`, { signal }),
     me: (signal?: AbortSignal) => call<MeResponse>('GET', '/me', { signal }),
-    hold: (seatIds: string[], key: string) =>
-      call<HoldResponse>('POST', `/events/${EVENT_ID}/holds`, { body: { seatIds }, key, signal: giveUpAfter() }),
-    confirm: (holdId: string, key: string) =>
-      call<ConfirmResponse>('POST', `/holds/${holdId}/confirm`, { key, signal: giveUpAfter() }),
-    cancelHold: (holdId: string) => call<void>('DELETE', `/holds/${holdId}`, { signal: giveUpAfter() }),
-    joinWaitlist: (section: Section, count: number) =>
-      call<WaitlistEntryDto>('POST', `/events/${EVENT_ID}/waitlist`, { body: { section, count } }),
-    leaveWaitlist: (entryId: string) => call<void>('DELETE', `/waitlist/${entryId}`),
+    // `signal` ends when the user's board is left; the time limit is added to it. Without an answer in time the
+    // call counts as a network failure, with the signal ended it throws.
+    hold: (seatIds: string[], key: string, signal: AbortSignal) =>
+      call<HoldResponse>('POST', `/events/${EVENT_ID}/holds`, { body: { seatIds }, key, signal: limited(signal) }),
+    confirm: (holdId: string, key: string, signal: AbortSignal) =>
+      call<ConfirmResponse>('POST', `/holds/${holdId}/confirm`, { key, signal: limited(signal) }),
+    cancelHold: (holdId: string, signal: AbortSignal) =>
+      call<void>('DELETE', `/holds/${holdId}`, { signal: limited(signal) }),
+    joinWaitlist: (section: Section, count: number, signal: AbortSignal) =>
+      call<WaitlistEntryDto>('POST', `/events/${EVENT_ID}/waitlist`, { body: { section, count }, signal }),
+    leaveWaitlist: (entryId: string, signal: AbortSignal) => call<void>('DELETE', `/waitlist/${entryId}`, { signal }),
   };
 }
 

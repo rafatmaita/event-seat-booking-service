@@ -3,6 +3,7 @@
 import type { ActiveHoldDto } from '@booking/contracts';
 import { useEffect } from 'react';
 import { useI18n } from '../i18n/context';
+import { Fill } from './fill';
 import { SeatList } from './seat-list';
 import { Countdown, useSecondsLeft } from './countdown';
 
@@ -13,13 +14,12 @@ interface Props {
   busy: boolean;
   onConfirm: () => void;
   onCancel: () => void;
-  /** The countdown reached zero. The server still decides; this only closes the panel and refreshes. */
+  /** The countdown reached zero. The server still decides; this only asks for a fresh answer. The panel stays. */
   onZero: () => void;
 }
 
 export function HoldPanel({ hold, now, busy, onConfirm, onCancel, onZero }: Props) {
   const { t, tf, locale } = useI18n();
-  const [before = '', after = ''] = t.yourHold.split('{seats}');
   const expiresMs = Date.parse(hold.expiresAt);
   const seconds = useSecondsLeft(expiresMs, now, 'down');
 
@@ -36,9 +36,9 @@ export function HoldPanel({ hold, now, busy, onConfirm, onCancel, onZero }: Prop
     <section className="panel hold-panel" data-testid="your-hold" aria-labelledby="hold-heading">
       <h2 id="hold-heading">{t.holdHeading}</h2>
       <p>
-        {before}
-        <SeatList ids={hold.seatIds} />
-        {after}
+        <Fill text={t.yourHold} slot="seats">
+          <SeatList ids={hold.seatIds} />
+        </Fill>
       </p>
       <p className="muted">{tf('holdUntil', { time: until })}</p>
       <Countdown seconds={seconds} label={t.holdTimeLeft} />

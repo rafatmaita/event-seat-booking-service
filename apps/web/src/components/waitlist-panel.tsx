@@ -2,24 +2,47 @@
 
 import type { Section, WaitlistEntryDto } from '@booking/contracts';
 import { MAX_SEATS_PER_HOLD, SECTIONS } from '@booking/contracts';
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { useI18n } from '../i18n/context';
 
 interface Props {
   entries: readonly WaitlistEntryDto[];
+  /** Some change is on its way: every button waits. */
   busy: boolean;
+  /** The change on its way is joining: only then does the Join button say so. */
+  joining: boolean;
   onJoin: (section: Section, count: number) => void;
-  onLeave: (entryId: string) => void;
+  /** Resolves to whether the entry was left. */
+  onLeave: (entryId: string) => Promise<boolean>;
 }
 
 const COUNTS = Array.from({ length: MAX_SEATS_PER_HOLD }, (_, index) => index + 1);
 
-export function WaitlistPanel({ entries, busy, onJoin, onLeave }: Props) {
+export function WaitlistPanel({ entries, busy, joining, onJoin, onLeave }: Props) {
   const { t, tf, plural } = useI18n();
   const sectionId = useId();
   const countId = useId();
   const [section, setSection] = useState<Section>(SECTIONS[0]);
   const [count, setCount] = useState(2);
+  const list = useRef<HTMLUListElement>(null);
+  const sectionSelect = useRef<HTMLSelectElement>(null);
+  /** The entry being left and the place of its button: the entry leaves the page with the next answer of /me. */
+  const leaving = useRef<{ entryId: string; index: number } | null>(null);
+
+  // The button that had the keyboard is gone: focus goes to the next entry's button, else to the form.
+  useEffect(() => {
+    const gone = leaving.current;
+    if (!gone || entries.some((entry) => entry.entryId === gone.entryId)) return;
+    leaving.current = null;
+    const buttons = list.current?.querySelectorAll('button') ?? [];
+    (buttons[Math.min(gone.index, buttons.length - 1)] ?? sectionSelect.current)?.focus();
+  }, [entries]);
+
+  async function leave(entryId: string, event: MouseEvent<HTMLButtonElement>) {
+    const buttons = [...(list.current?.querySelectorAll('button') ?? [])];
+    leaving.current = { entryId, index: buttons.indexOf(event.currentTarget) };
+    if (!(await onLeave(entryId))) leaving.current = null;
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -32,7 +55,12 @@ export function WaitlistPanel({ entries, busy, onJoin, onLeave }: Props) {
       <p className="muted">{t.waitlistIntro}</p>
       <form className="waitlist-form" onSubmit={submit}>
         <label htmlFor={sectionId}>{t.waitlistSection}</label>
-        <select id={sectionId} value={section} onChange={(event) => setSection(event.target.value as Section)}>
+        <select
+          ref={sectionSelect}
+          id={sectionId}
+          value={section}
+          onChange={(event) => setSection(event.target.value as Section)}
+        >
           {SECTIONS.map((name) => (
             <option key={name} value={name}>
               {name}
@@ -48,13 +76,13 @@ export function WaitlistPanel({ entries, busy, onJoin, onLeave }: Props) {
           ))}
         </select>
         <button type="submit" disabled={busy}>
-          {busy ? t.waitlistJoining : t.waitlistJoin}
+          {joining ? t.waitlistJoining : t.waitlistJoin}
         </button>
       </form>
       {entries.length === 0 ? (
         <p className="muted">{t.waitlistEmpty}</p>
       ) : (
-        <ul className="waitlist-entries">
+        <ul ref={list} className="waitlist-entries">
           {entries.map((entry) => (
             <li key={entry.entryId}>
               {/* Each part is isolated, so the letter and the digit never join into one left-to-right run. */}
@@ -71,7 +99,7 @@ export function WaitlistPanel({ entries, busy, onJoin, onLeave }: Props) {
                     type="button"
                     disabled={busy}
                     aria-label={`${t.waitlistLeave}: ${tf('sectionLabel', { section: entry.section })}`}
-                    onClick={() => onLeave(entry.entryId)}
+                    onClick={(event) => void leave(entry.entryId, event)}
                   >
                     {t.waitlistLeave}
                   </button>

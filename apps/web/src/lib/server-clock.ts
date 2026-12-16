@@ -4,8 +4,9 @@
 const WINDOW = 10;
 /**
  * A new bound this far under the best one is not noise (whole-second headers and latency stay within about a second):
- * the device clock was stepped forward, so the old bounds are wrong. An answer that was only slow also lowers the
- * offset for a moment, which is the safe side.
+ * the device clock was stepped forward, so the old bounds are wrong. An answer that was only slow looks the same,
+ * and then the clock is behind the server by about that delay until a quicker answer comes (one per second): the
+ * countdown runs long, not short, for that time.
  */
 const STEP_MS = 1500;
 

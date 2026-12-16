@@ -82,6 +82,10 @@ button.link {
   outline-offset: 2px;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -458,4 +462,88 @@ select {
 
 .seat-id {
   white-space: nowrap;
+}
+
+.zone {
+  white-space: nowrap;
+}
+
+/* One column on a phone, in the order of the page: the map first, then what to do with the seats. */
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.map-area {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.map-hint {
+  margin: 0;
+}
+
+/* The three panels are direct children of .board on a phone, so the selection can stick to the screen. */
+.side {
+  display: contents;
+}
+
+@media (max-width: 63.99rem) {
+  /* While seats are selected, Hold stays at the bottom of the screen. The panel is kept small. */
+  .selection-sticky {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    border: 2px solid var(--ink);
+    padding-bottom: calc(0.6rem + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 12px rgb(29 39 51 / 20%);
+  }
+
+  .selection-sticky h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .selection-sticky .primary {
+    width: 100%;
+  }
+
+  /* A seat reached with the keyboard is scrolled to above the panel, not under it. */
+  html:has(.selection-sticky) {
+    scroll-padding-bottom: 12rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+    align-items: start;
+  }
+
+  .board > * {
+    grid-column: 1 / -1;
+  }
+
+  .board > .map-area {
+    grid-column: 1;
+  }
+
+  .board > .side {
+    grid-column: 2;
+    display: grid;
+    gap: 1rem;
+  }
+}
+
+/* An empty live region stays on the page for screen readers but takes no room and adds no gap. */
+.board > [role='status']:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }

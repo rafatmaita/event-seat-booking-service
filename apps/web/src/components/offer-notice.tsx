@@ -2,6 +2,7 @@
 
 import type { ActiveHoldDto } from '@booking/contracts';
 import { useI18n } from '../i18n/context';
+import { Fill } from './fill';
 import { SeatList } from './seat-list';
 import { Countdown, useSecondsLeft } from './countdown';
 
@@ -20,14 +21,13 @@ export function OfferNotice({ hold, now }: { hold: ActiveHoldDto | null; now: ()
 function Offer({ hold, now }: { hold: ActiveHoldDto; now: () => number }) {
   const { t, plural } = useI18n();
   const seconds = useSecondsLeft(Date.parse(hold.expiresAt), now, 'down');
-  const [before = '', after = ''] = plural('offerReady', hold.seatIds.length).split('{seats}');
   return (
     <>
       <p>
         <strong>
-          {before}
-          <SeatList ids={hold.seatIds} />
-          {after}
+          <Fill text={plural('offerReady', hold.seatIds.length)} slot="seats">
+            <SeatList ids={hold.seatIds} prose />
+          </Fill>
         </strong>
       </p>
       <Countdown seconds={seconds} label={t.offerTimeLeft} testId="offer-countdown" />
