@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@booking/contracts": "workspace:*",
+    "@fontsource-variable/alexandria": "5.3.1",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"

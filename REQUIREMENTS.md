@@ -197,4 +197,4 @@ Most files state their command, date, machine and the code they ran on. Some lac
 | [evidence/review.md](evidence/review.md) | The AI review of the final code: method, 13 service findings, 7 web findings, what withstood | |
 | `evidence/phase0-*.txt` | Early checks before any code (not evidence for the application) | |
 
-More browser tests were added after that saved run (task K04); `npx playwright test --config tests/e2e/playwright.config.ts --list` shows 93; the run of K05 passed all 93. That later run was not saved as an evidence file.
+More browser tests were added after that saved run (task K04); `npx playwright test --config tests/e2e/playwright.config.ts --list` showed 93 then, and the run of K05 passed all 93. The new page design of 2026-12-16 ([docs/UI_DESIGN.md](docs/UI_DESIGN.md)) brought it to 100, all passed. That later run was not saved as an evidence file.

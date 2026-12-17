@@ -197,10 +197,10 @@ One responsive Next.js page at `http://localhost:3000`. The browser calls same-o
 
 - **Name** in local storage. Changing it clears the selection and all user data, and discards answers still in flight for the old name.
 - **Event** start in the viewer's timezone with the event's in brackets, e.g. `Sun 20 June, 21:00 (Asia/Amman 20:00)`.
-- **Seat map:** 500 buttons in sections, rows and seats. Free, held, booked, mine and selected differ by label or icon as well as colour. At most 6 selected.
+- **Seat map:** 500 buttons in sections, rows and seats. Free, held, booked, mine and selected differ by label or icon as well as colour. At most 6 selected; each can be taken out on its own. A wide screen shows all five sections; a phone shows one at a time, chosen on a small plan of the venue. Nothing scrolls sideways. The look is described in [docs/UI_DESIGN.md](docs/UI_DESIGN.md).
 - **Live updates:** poll `/seats` and `/me` every second; never overlap requests; pause when the tab is hidden and refresh on return; show "offline" after failures. Chosen over SSE because it needs no shared connection state across two instances. Budget: 250 ms relay + worker + 1 s poll, under the required 2 s.
 - **Hold:** live countdown, Confirm, Cancel. One new idempotency key per user action, reused only when retrying that same action after a network failure.
-- **Waitlist:** join, position, cancel, and a clear notice with its own countdown when an offer arrives.
+- **Waitlist:** join, position, cancel, and a clear notice with its own countdown when an offer arrives. The panel is one line until a section is full or the user is on a list; then it opens by itself.
 - **Bookings:** a list of the user's confirmed seats from `GET /me`, with an empty state.
 - **Errors:** a translated message for every code in §6, with a live countdown after 429.
 - **Languages:** English and Arabic. Arabic sets `lang="ar" dir="rtl"` on the whole page; seat ids stay left-to-right.

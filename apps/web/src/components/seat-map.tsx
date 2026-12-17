@@ -2,14 +2,22 @@
 
 import type { SeatDto, Section } from '@booking/contracts';
 import { SECTIONS } from '@booking/contracts';
-import { memo, useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useCallback, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useI18n } from '../i18n/context';
 import { directionOf, type Messages } from '../i18n/index';
+import { CheckIcon, CrossIcon, HalfIcon, StarIcon } from './icons';
 
 type View = SeatDto['status'] | 'selected';
 
-/** A shape or letter for each state, so colour is never the only difference. */
-const MARK: Record<View, string> = { free: '', held: '◐', booked: '✕', mine: '★', selected: '✓' };
+/** A shape for each state, so colour is never the only difference. */
+const MARK: Record<View, ReactNode> = {
+  free: null,
+  held: <HalfIcon />,
+  booked: <CrossIcon />,
+  mine: <StarIcon />,
+  selected: <CheckIcon />,
+};
 const STATUS_KEY: Record<View, keyof Messages> = {
   free: 'statusFree',
   held: 'statusHeld',
@@ -41,11 +49,10 @@ const Seat = memo(function Seat({ seat, index, selected, tabbable, statusText, o
       tabIndex={tabbable ? 0 : -1}
       onClick={selectable ? () => onToggle(seat.seatId) : undefined}
     >
-      <span className="seat-number" aria-hidden="true">
-        {seat.number}
-      </span>
-      <span className="seat-mark" aria-hidden="true">
-        {MARK[view]}
+      {/* The button fills its cell, so there is no dead space between seats; the face is what is drawn. */}
+      <span className="seat-face" aria-hidden="true">
+        <span className="seat-number">{seat.number}</span>
+        {MARK[view] && <span className="seat-mark">{MARK[view]}</span>}
       </span>
       <span className="visually-hidden">{`${seat.seatId}, ${statusText}`}</span>
     </button>
@@ -62,7 +69,12 @@ export function SeatMap({ seats, selected, onToggle }: Props) {
   const { t, tf, locale } = useI18n();
   const mapRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
-  const [roving, setRoving] = useState<string | null>(null);
+  /**
+   * The one seat the Tab key reaches. Its section is also the one a phone shows, so the two can never disagree. It
+   * starts in the first section that still has a free seat.
+   */
+  const [roving, setRoving] = useState(() => (seats.find((seat) => seat.status === 'free') ?? seats[0])?.seatId);
+  const openSection = seats.find((seat) => seat.seatId === roving)?.section;
 
   // Section, then row, then seat: the order of the API (SPEC section 6).
   const grouped = useMemo(() => {
@@ -76,7 +88,17 @@ export function SeatMap({ seats, selected, onToggle }: Props) {
   }, [seats]);
 
   const stableToggle = useCallback((seatId: string) => onToggle(seatId), [onToggle]);
-  const tabbableId = roving ?? seats[0]?.seatId;
+
+  const freeIn = (section: Section) => {
+    const count = seats.filter((seat) => seat.section === section && seat.status === 'free').length;
+    return { count, text: count === 0 ? t.sectionFull : tf('sectionFree', { count }) };
+  };
+
+  /** On a phone: shows one section. The Tab key then lands on its first free seat. */
+  function showSection(section: Section) {
+    const inside = seats.filter((seat) => seat.section === section);
+    setRoving((inside.find((seat) => seat.status === 'free') ?? inside[0])?.seatId);
+  }
 
   // One tab stop for the whole map; arrow keys move between seats.
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -88,14 +110,19 @@ export function SeatMap({ seats, selected, onToggle }: Props) {
     if (event.key === 'End') next = seats.length - 1;
     if (next === undefined || next < 0 || next >= seats.length) return;
     event.preventDefault();
+    // On a phone the next seat can be in a section that is not shown yet: show it first, or it cannot take the focus.
+    flushSync(() => setRoving(seats[next]?.seatId));
     mapRef.current?.querySelector<HTMLElement>(`[data-index="${next}"]`)?.focus();
   }
 
   return (
     <>
-      <p id={hintId} className="muted map-hint">
-        {t.seatMapHint}
-      </p>
+      <div className="map-intro">
+        <Legend />
+        <p id={hintId} className="muted map-hint">
+          {t.seatMapHint}
+        </p>
+      </div>
       <div
         ref={mapRef}
         className="seat-map"
@@ -115,12 +142,56 @@ export function SeatMap({ seats, selected, onToggle }: Props) {
         <div className="stage" aria-hidden="true">
           {t.stage}
         </div>
+        {/* Only on a phone (CSS): the plan of the venue, which chooses the section below it. */}
+        <div className="plan" role="group" aria-label={t.planLabel}>
+          {SECTIONS.map((section) => {
+            const chosen = [...selected].filter((id) => id.startsWith(`${section}-`)).length;
+            const free = freeIn(section);
+            return (
+              <button
+                key={section}
+                type="button"
+                className={free.count === 0 ? 'plan-section plan-full' : 'plan-section'}
+                data-section={section}
+                aria-current={section === openSection ? 'true' : undefined}
+                onClick={() => showSection(section)}
+              >
+                <span className="visually-hidden">{tf('sectionLabel', { section })}, </span>
+                <span className="plan-letter" aria-hidden="true">
+                  {section}
+                </span>
+                <span className="plan-free" dir={directionOf(locale)}>
+                  {free.text}
+                </span>
+                {chosen > 0 && (
+                  <span className="plan-chosen">
+                    <span className="visually-hidden">, </span>
+                    {chosen}
+                    <span className="visually-hidden"> {t.statusSelected}</span>
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
         <div className="sections">
           {SECTIONS.map((section) => (
-            <section key={section} className="section" aria-labelledby={`section-${section}`}>
-              <h3 id={`section-${section}`} dir={directionOf(locale)}>
-                {tf('sectionLabel', { section })}
-              </h3>
+            <section
+              key={section}
+              className="section"
+              data-open={section === openSection ? '' : undefined}
+              aria-labelledby={`section-${section}`}
+            >
+              <div className="section-head" dir={directionOf(locale)}>
+                <h3 id={`section-${section}`}>{tf('sectionLabel', { section })}</h3>
+                <span className="muted">{freeIn(section).text}</span>
+              </div>
+              <div className="seat-row column-numbers" aria-hidden="true">
+                <span />
+                {Array.from({ length: 10 }, (_, index) => (
+                  <span key={index}>{index + 1}</span>
+                ))}
+              </div>
               {[...(grouped.get(section) ?? [])].map(([row, entries]) => (
                 <div key={row} className="seat-row">
                   <span className="row-number" aria-hidden="true">
@@ -134,7 +205,7 @@ export function SeatMap({ seats, selected, onToggle }: Props) {
                         seat={seat}
                         index={index}
                         selected={isSelected}
-                        tabbable={seat.seatId === tabbableId}
+                        tabbable={seat.seatId === roving}
                         statusText={t[STATUS_KEY[isSelected ? 'selected' : seat.status]]}
                         onToggle={stableToggle}
                       />
@@ -150,7 +221,7 @@ export function SeatMap({ seats, selected, onToggle }: Props) {
   );
 }
 
-export function Legend() {
+function Legend() {
   const { t } = useI18n();
   const views: View[] = ['free', 'selected', 'mine', 'held', 'booked'];
   return (
@@ -158,7 +229,9 @@ export function Legend() {
       {views.map((view) => (
         <li key={view}>
           <span className={`seat seat-${view} seat-sample`} aria-hidden="true">
-            <span className="seat-mark">{MARK[view]}</span>
+            <span className="seat-face">
+              <span className="seat-mark">{MARK[view]}</span>
+            </span>
           </span>
           {t[STATUS_KEY[view]]}
         </li>

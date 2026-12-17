@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { joinWaitlist, mustHold } from '../support/api.js';
 import { expireIn } from '../support/db.js';
-import { expect, seatButton, signIn, test } from './fixtures.js';
+import { expect, openSection, openWaitlist, seatButton, signIn, test } from './fixtures.js';
 
 const holdButton = (page: Page) => page.getByRole('button', { name: /^(Hold seats|Holding…)$/ });
 const errorBody = (code: string) => JSON.stringify({ error: { code, message: code } });
@@ -85,6 +85,7 @@ test.describe('a hold that ends while a click is on its way (web-1)', () => {
     });
     await signIn(page, userName);
     await expect(page.getByTestId('your-hold')).toBeVisible();
+    await openWaitlist(page);
     await joinButton(page).click();
     await expireIn(holdId, 1500);
     await expect(page.getByTestId('notice')).toContainText('Your hold expired', { timeout: 15_000 });
@@ -406,6 +407,7 @@ test.describe('the answer in the sticky panel', () => {
     );
     await signIn(page, userName);
     await seatButton(page, 'B-6-3', 'free').click();
+    await openWaitlist(page);
     await joinButton(page).click();
     await expect(page.getByTestId('error')).toBeVisible();
     await expect(page.getByTestId('hold-answer')).toHaveCount(0);
@@ -443,6 +445,7 @@ test.describe('the sticky panel is never taller than the room kept for it', () =
 
       // A seat low in the map ends above the panel, and the last content can be reached.
       for (const seat of ['D-9-10', 'E-9-5']) {
+        await openSection(page, seat[0]!);
         await page.locator(`[data-seat="${seat}"]`).focus();
         const covered = await page.evaluate((id) => {
           const element = document.querySelector(`[data-seat="${id}"]`)!;
@@ -529,6 +532,7 @@ test.describe('a confirm that answered 503 but committed (edge0)', () => {
       route.request().method() === 'POST' ? route.fulfill(busy) : route.fallback(),
     );
     await signIn(page, userName);
+    await openWaitlist(page);
     await joinButton(page).click();
     await expect(page.getByTestId('error')).toContainText('The service is busy or unavailable');
     committed = true; // a booking whose confirm this page never sent appears
